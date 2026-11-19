@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Shop Control</title>
+<title>Hamar Haat</title>
 <link href="https://fonts.googleapis.com/css2?family=Hind:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#f4f6f8;--card:#fff;--ink:#14213d;--mute:#5b6678;--line:#dde3ea;--g:#16794a;--gb:#e3f4ea;--y:#9a6700;--yb:#fff3cd;--r:#b3261e;--rb:#fde7e5;--ac:#14213d;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -44,9 +44,9 @@ nav button.on{color:var(--ink);font-weight:700;box-shadow:inset 0 3px 0 var(--ac
 <script>window.FBCFG={apiKey:"AIzaSyCVT5MFXEr6kF2utHBBSnc8HiLjm24lSb4",authDomain:"hamar-haat.firebaseapp.com",projectId:"hamar-haat",storageBucket:"hamar-haat.firebasestorage.app",messagingSenderId:"154718398824",appId:"1:154718398824:web:fe7ab6bc12593acf864edd"};</script>
 <script>
 const K='shopctl1';
-const D0={set:{name:'My Shop',xr:1,payT:100,xT:10,dem1:5,dem2:10,close:'21:00',cash0:0,cashT:100,v1:100,v2:500,expD:3,open:'09:00',grace:10,lateN:3,demT:0.5,inc1:90,inc2:80,inc3:70,prT:10,spT:20,deadD:60,slowD:30},prod:[],closings:{},demand:[]};
+const D0={set:{name:'Hamar Haat',xr:1,payT:100,xT:10,dem1:5,dem2:10,close:'21:00',cash0:0,cashT:100,v1:100,v2:500,expD:3,open:'09:00',grace:10,lateN:3,demT:0.5,inc1:90,inc2:80,inc3:70,prT:10,spT:20,deadD:60,slowD:30},prod:[],closings:{},demand:[]};
 let S=D0;
-S.money=S.money||[];S.cats=S.cats||[];S.bills=S.bills||[];S.set.waMin=S.set.waMin||50;
+S.money=S.money||[];S.cats=S.cats||[];S.bills=S.bills||[];S.fb=S.fb||[];S.set.waMin=S.set.waMin||50;
 const normP=p=>({code:'',cat:'',brand:'',unit:'Piece',pr:0,mrp:0,sr:0,min:0,open:p.stock||0,sup:'',fast:false,bt:false,oc:0,active:true,cd:0,ud:0,...p});S.prod=S.prod.map(normP);S.slog=S.slog||[];S.purch=S.purch||[];S.spay=S.spay||[];S.emp=S.emp||[];S.roster=S.roster||[];S.att=S.att||[];S.leaves=S.leaves||[];S.ldec=S.ldec||[];S.compl=S.compl||[];S.sal=S.sal||[];S.sadj=S.sadj||[];S.devs=S.devs||[];S.audit=S.audit||[];S.ral=S.ral||[];S.sts=S.sts||[];
 const save=()=>{};
 const $=id=>document.getElementById(id);
@@ -107,7 +107,24 @@ function mkFirebase(){window.FBMODE=true;const OWN='claudeforstudy800@gmail.com'
   g('go').onclick=go;g('pw').onkeydown=e=>{if(e.key=='Enter')go()};
   g('fp').onclick=()=>{const e=g('em').value.trim();if(!e){g('lge').textContent='Pehle email likho.';return}auth.sendPasswordResetEmail(e).then(()=>{g('lge').textContent='Reset link email par bhej diya.'}).catch(x=>{g('lge').textContent=msg(x)})}})});
  return{use:async n=>n=='user'?user():n=='db'?fs:n=='downloads'?{save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download=filename;document.body.appendChild(a);a.click();a.remove()}}:null}}
-async function connect(){try{if(typeof claude==='undefined')window.claude=(window.firebase&&window.FBCFG)?mkFirebase():mkLocal();const u=await claude.use('user');DB=await claude.use('db');if(!DB||!u){DB=null;AUTH=2;render();return}
+// ---- public bill page (customer opens the link from WhatsApp) ----
+async function billPage(tok){document.title='Bill · Hamar Haat';
+ const inrs=x=>'₹'+Number(x||0).toLocaleString('en-IN',{maximumFractionDigits:2});
+ document.body.innerHTML='<style>body{margin:0;background:#eef0f3;color:#111;font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}.bp{max-width:460px;margin:0 auto;padding:12px}.bc{background:#fff;border-radius:14px;padding:18px;box-shadow:0 1px 6px #0002;margin-bottom:12px}.bh{text-align:center;border-bottom:2px dashed #cbd5e1;padding-bottom:12px;margin-bottom:12px}.bh h1{margin:0;font-size:26px;letter-spacing:1px;color:#0f766e}.bh div{color:#64748b;font-size:13px}table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:left;color:#64748b;font-weight:600;border-bottom:1px solid #e2e8f0;padding:6px 2px}td{padding:7px 2px;border-bottom:1px solid #f1f5f9}.r{text-align:right}.tot{display:flex;justify-content:space-between;font-size:20px;font-weight:700;padding:12px 0 4px}.m{color:#64748b;font-size:13px}.st button{font-size:34px;background:none;border:0;color:#cbd5e1;padding:0 3px;cursor:pointer}.st button.on{color:#f59e0b}textarea{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:8px;padding:8px;font:inherit;margin-top:8px;min-height:64px}.btn{display:block;width:100%;border:0;border-radius:10px;padding:13px;font-size:16px;font-weight:600;background:#0f766e;color:#fff;margin-top:10px;cursor:pointer}.btn.g{background:#e2e8f0;color:#111}@media print{body{background:#fff}.np{display:none}.bc{box-shadow:none}}</style><div class="bp"><div class="bc" id="bpc">Bill load ho raha hai…</div></div>';
+ const c=document.getElementById('bpc');
+ try{firebase.initializeApp(FBCFG);const fs=firebase.firestore();const d=await fs.doc('pubbills/'+tok).get();
+  if(!d.exists){c.textContent='Ye bill nahi mila. Kripya link dobara check karein.';return}
+  const b=d.data(),when=new Date(b.at).toLocaleString('en-IN',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+  c.innerHTML='<div class="bh"><h1>'+esc((b.shop||'Hamar Haat').toUpperCase())+'</h1><div>Retail Bill / Cash Memo</div></div><div class="m">Bill no: <b style="color:#111">'+esc(b.no)+'</b><br>Date: '+when+(b.cn?'<br>Customer: '+esc(b.cn):'')+(b.sn?'<br>Served by: '+esc(b.sn):'')+'</div><table style="margin-top:10px"><tr><th>#</th><th>Item</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr>'+b.items.map((i,k)=>'<tr><td>'+(k+1)+'</td><td>'+esc(i.n)+'</td><td class="r">'+i.q+'</td><td class="r">'+inrs(i.r)+'</td><td class="r">'+inrs(i.q*i.r)+'</td></tr>').join('')+'</table><div class="tot"><span>Total</span><span>'+inrs(b.total)+'</span></div><div class="m">Paid by: '+esc(b.pay)+'</div><div class="bh" style="border:0;border-top:2px dashed #cbd5e1;margin:12px 0 0;padding:12px 0 0"><div>Dhanyavaad! Phir aaiye 🙏</div></div><button class="btn g np" onclick="window.print()">Print / Save as PDF</button>';
+  const f=document.createElement('div');f.className='bc np';let R=0;
+  f.innerHTML='<b>Hamari service kaisi lagi?</b><div class="m">'+(b.sn?esc(b.sn)+' ko rate karein':'Apna anubhav batayein')+'</div><div class="st" id="stars">'+[1,2,3,4,5].map(n=>'<button data-s="'+n+'" aria-label="'+n+' star">★</button>').join('')+'</div><textarea id="cm" maxlength="300" placeholder="Koi suggestion ya shikayat? (optional)"></textarea><div class="m" id="fm"></div><button class="btn" id="fs">Feedback bhejein</button>';
+  c.parentNode.appendChild(f);const fm=document.getElementById('fm');
+  f.querySelectorAll('.st button').forEach(x=>x.onclick=()=>{R=+x.dataset.s;f.querySelectorAll('.st button').forEach(y=>y.classList.toggle('on',+y.dataset.s<=R))});
+  document.getElementById('fs').onclick=async()=>{if(!R){fm.textContent='Pehle star chunein.';return}
+   try{await fs.doc('feedback/'+tok).set({tok,no:b.no,by:b.by||'',sn:b.sn||'',rating:R,comment:(document.getElementById('cm').value||'').slice(0,300),at:Date.now()});f.innerHTML='<b>Shukriya! 🙏</b><div class="m">Aapka feedback mil gaya.</div>'}
+   catch(e){fm.textContent='Feedback bhej nahi paye (ya pehle hi bhej chuke hain).'}}
+ }catch(e){c.textContent='Bill khul nahi paya. Internet check karke dobara try karein.'}}
+async function connect(){const _q=new URLSearchParams(location.search).get('b');if(_q&&window.firebase&&window.FBCFG){billPage(_q);return}try{if(typeof claude==='undefined')window.claude=(window.firebase&&window.FBCFG)?mkFirebase():mkLocal();const u=await claude.use('user');DB=await claude.use('db');if(!DB||!u){DB=null;AUTH=2;render();return}
  ADM=await u.canEdit();UID=(await u.id())||'';if(ADM&&!UID)UID='OWNER0';
  if(!ADM&&!UID){AUTH=3;render();return}
  if(!ADM&&(typeof u.can=='function'?await u.can('data.write'):null)===false){AUTH=4;render();return}
@@ -120,6 +137,7 @@ async function connect(){try{if(typeof claude==='undefined')window.claude=(windo
  lis('catalog',DB.collection('catalog'),a=>{S.prod=cl(a).map(normP).sort((p,q)=>p.id<q.id?-1:1)},'emp');
  lis('demand',DB.collection('demand'),a=>{S.demand=cl(a)},true);
  lis('bills',DB.collection('bills'),a=>{S.bills=cl(a)},true);
+ lis('feedback',DB.collection('feedback'),a=>{S.fb=cl(a)},true);
  lis('stocklog',DB.collection('stocklog'),a=>{S.slogA=cl(a);S.slog=[...S.slogA,...(S.slogB||[])]},true);
  lis('salelog',DB.collection('salelog'),a=>{S.slogB=cl(a);S.slog=[...(S.slogA||[]),...S.slogB]},true);
  lis('purchases',DB.collection('purchases'),a=>{S.purch=cl(a)},true);
@@ -168,9 +186,10 @@ const tot=a=>a.reduce((s,e)=>s+e.amt,0);
 const run=e=>e.k=='exp'&&e.t!='setup'&&e.t!='stock';
 const ofT=(t,ms)=>S.money.filter(e=>e.k=='exp'&&e.t==t&&(!ms||e.d.slice(0,7)==ms));
 const monthOf=ms=>S.money.filter(e=>run(e)&&e.d.slice(0,7)==ms);
+const billedToday=()=>S.bills.filter(b=>b.d==today()&&!b.void).reduce((a,b)=>a+b.total,0);
 function moneyCard(sales){const t=today(),td=S.money.filter(e=>e.d==t&&e.k=='exp'),m=t.slice(0,7);
  const x=tot(td.filter(run)),inv=tot(td.filter(e=>e.t=='setup')),pur=tot(td.filter(e=>e.t=='stock'))+puDay(t),pd=tot(td.filter(e=>e.t=='stock'))+payDay(t);
- return `<div class="card"><h2>Money control</h2><div class="row"><span>Today’s sales</span><b>${inr(sales)}</b></div><div class="row"><span>Today’s expenses</span><b>${inr(x)}</b></div><div class="row"><span>Today’s investment</span><b>${inr(inv)}</b></div><div class="row"><span>Today’s purchase</span><b>${inr(pur)}</b></div><div class="row"><span>Net cash movement</span><b>${inr(sales-x-inv-pd)}</b></div><div class="muted">Net cash movement counts cash actually paid to suppliers. It is not profit.</div><div class="row"><span>Supplier outstanding</span><b>${inr(supOut())}</b></div>
+ return `<div class="card"><h2>Money control</h2><div class="row"><span>Today’s sales (daily closing)</span><b>${inr(sales)}</b></div><div class="row"><span>Billed today (Bill tab)</span><b>${inr(billedToday())}</b></div><div class="muted">Sales aur Money me amount tab judta hai jab closing save hoti hai. Bills alag dikhte hain, taaki double count na ho.</div><div class="row"><span>Today’s expenses</span><b>${inr(x)}</b></div><div class="row"><span>Today’s investment</span><b>${inr(inv)}</b></div><div class="row"><span>Today’s purchase</span><b>${inr(pur)}</b></div><div class="row"><span>Net cash movement</span><b>${inr(sales-x-inv-pd)}</b></div><div class="muted">Net cash movement counts cash actually paid to suppliers. It is not profit.</div><div class="row"><span>Supplier outstanding</span><b>${inr(supOut())}</b></div>
  <div class="row" style="margin-top:8px"><span>Total shop investment</span><b>${inr(tot(ofT('setup')))}</b></div><div class="row"><span>Monthly running expense</span><b>${inr(tot(monthOf(m)))}</b></div></div>`}
 function money(){if(prf)return profitV();const t=today(),m=t.slice(0,7);let[y,mo]=m.split('-').map(Number);mo--;if(!mo){mo=12;y--}const pm=y+'-'+String(mo).padStart(2,'0');
  const cur=monthOf(m),prev=monthOf(pm),a=tot(cur),b=tot(prev);let cmp='';
@@ -220,7 +239,10 @@ function delMoney(id){const e=S.money.find(x=>x.id==id);if(!e||!confirm('Delete 
 let lastBill='';
 const waNum=p=>{let d=String(p||'').replace(/\D/g,'');if(d.length==11&&d[0]=='0')d=d.slice(1);return d.length==10?'91'+d:d};
 const waOk=p=>/^91[6-9]\d{9}$/.test(waNum(p));
-const waText=b=>`*${S.set.name}*\nBill ${b.no} · ${b.d}\n`+b.items.map(i=>`${i.n} ${i.q} x ₹${i.r} = ₹${Math.round(i.q*i.r*100)/100}`).join('\n')+`\n*Total: ₹${b.total}*\nPaid by: ${b.pay}\nThank you, visit again!`;
+const SHOPN=()=>(S.set.name&&S.set.name!=='My Shop')?S.set.name:'Hamar Haat';
+const billUrl=b=>location.origin+location.pathname.replace(/index\.html$/,'')+'?b='+b.tok;
+const waText=b=>{const L='━━━━━━━━━━━━━━',dt=new Date(b.at||Date.now()).toLocaleString('en-IN',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}),f=x=>Math.round(x*100)/100;
+ return `*${SHOPN().toUpperCase()}*\n_Retail Bill_\n${L}\n🧾 *Bill no:* ${b.no}\n📅 ${dt}\n`+(b.cn?`👤 ${b.cn}\n`:'')+`${L}\n`+b.items.map((i,k)=>`${k+1}. ${i.n}\n    ${i.q} × ₹${f(i.r)} = *₹${f(i.q*i.r)}*`).join('\n')+`\n${L}\n*TOTAL: ₹${f(b.total)}*\n💳 Paid by: ${b.pay}\n${L}\n🙏 Dhanyavaad! Phir aaiye.\n`+(b.tok?`\n📄 Poora bill dekhein / print karein aur hamari service ko ⭐ rate karein:\n${billUrl(b)}`:'')};
 const waLink=b=>'https://wa.me/'+waNum(b.ph)+'?text='+encodeURIComponent(waText(b));
 const waA=(b,c,t)=>`<a class="${c}" href="${waLink(b)}" target="_blank" rel="noopener" onclick="setTimeout(()=>markSent('${b.id}'),400)">${t}</a>`;
 const pendingWA=()=>S.bills.filter(b=>b.d==today()&&b.total>=S.set.waMin&&!b.sent&&!b.skip&&!b.void).length;
@@ -252,6 +274,8 @@ function saveBill(){if(busy('saveBill'+arguments[0]))return;const{items,total}=r
  items.forEach(i=>{const p=i.pid&&S.prod.find(x=>x.id==i.pid);if(p&&p.sr)i.lp=p.sr});
  const sh=items.filter(i=>{const p=i.pid&&S.prod.find(x=>x.id==i.pid);return p&&(ADM||!DB)&&i.q>p.stock});if(sh.length&&!confirm('Stock looks short for: '+sh.map(i=>i.n).join(', ')+'. Save the bill anyway?'))return;
  b.items.filter(i=>i.pid).forEach(i=>{const p=S.prod.find(x=>x.id==i.pid);if(p)slogAdd(p,'sale',-i.q,'Bill '+b.no,{bill:b.id})});
+ if(!b.skip){b.tok=[...crypto.getRandomValues(new Uint8Array(12))].map(x=>x.toString(16).padStart(2,'0')).join('');const me=myEmp&&myEmp();
+  wr('pubbills/'+b.tok,{tok:b.tok,shop:SHOPN(),no:b.no,d:b.d,at:b.at,cn:b.cn||'',items:b.items.map(i=>({n:i.n,q:i.q,r:i.r})),total:b.total,pay:b.pay,by:b.by,sn:me?me.name:(ADM?'Owner':'')})}
  b.u=UID;S.bills.push(b);lastBill=b.id;save();put('bills/'+UID+'/r/'+b.id,b);render()}
 // ---- inventory module ----
 let pf=null,pv=null,pq='',pc='',ps='active';
@@ -756,7 +780,7 @@ function healthCard(){const[f,t]=periodRange('month'),g=pnl(f,t),sv=S.prod.filte
  const r=(l,v,k)=>`<div class="row"><span>${l}</span>${k?`<span class="pill ${k}">${v}</span>`:`<b>${v}</b>`}</div>`,sm=a=>inr(a.reduce((s,x)=>s+x.val,0));
  return `<div class="card"><h2>Business health · this month</h2>${r('Gross margin (billed products)',g.gm==null?'–':g.gm.toFixed(1)+'%')}${r('Stock value (cost)',inr(sv))}${r('Dead stock ('+de.length+' items)',sm(de),de.length?'Y':'G')}${r('Slow stock ('+sl.length+' items)',sm(sl))}${r('Asked for, out of stock',so.req+' request(s)',so.req?'Y':'G')}${r('Purchase-rate alerts open',ra,ra?'Y':'G')}</div>`}
 function todayCard(c,r){const t=today(),dw=c?drawer(t):null,k=(l,v,cl)=>`<div class="kpi"><div class="muted">${l}</div><div class="big">${v}</div>${cl?`<span class="pill ${cl}">${cl=='G'?'OK':cl=='Y'?'Check':'Act'}</span>`:''}</div>`;
- return `<div class="card"><div class="muted">Today · ${t}</div><div class="g2" style="margin-top:8px">${k('Sales',c?inr(r.total):'–')}${k('Customers',c?c.cust:'–')}${k('Avg / customer',c?inr(r.avg):'–')}${k('Cash variance',dw?inr(dw.v):'–',dw?(dw.v==0?'G':Math.abs(dw.v)>n(S.set.cashT)?'R':'Y'):'')}${k('Xerox variance',c?inr(r.xd):'–',c?r.xst:'')}${k('Closing',c?'Done':'Pending',c?'G':'Y')}</div></div>`}
+ return `<div class="card"><div class="muted">Today · ${t}</div><div class="g2" style="margin-top:8px">${k('Sales',c?inr(r.total):'–')}${k('Customers',c?c.cust:'–')}${k('Avg / customer',c?inr(r.avg):'–')}${k('Cash variance',dw?inr(dw.v):'–',dw?(dw.v==0?'G':Math.abs(dw.v)>n(S.set.cashT)?'R':'Y'):'')}${k('Xerox variance',c?inr(r.xd):'–',c?r.xst:'')}${k('Closing',c?'Done':'Pending',c?'G':'Y')}</div><div class="muted" style="margin-top:8px">Billed today (Bill tab): <b>${inr(billedToday())}</b>${c?'':' · Sales closing save hone par dikhegi'}</div></div>`}
 function actGo(x){return /variance in|reconciliation/i.test(x)?"tab='stock';rv=true":/Sold above|Sold below|Sale price changed/i.test(x)?"tab='stock';pcv=true":/Dead stock/i.test(x)?"tab='stock';ps='dead'":/Expired|Expiring|Out of stock|Low stock|Fast-moving/i.test(x)?"tab='stock'":/Purchase cost|Supplier outstanding/i.test(x)?"tab='purch'":/High demand|Consider stocking|out-of-stock items/i.test(x)?"tab='dem'":/leave|login|checked in|not checked|price change/i.test(x)?"tab='staff'":/WhatsApp/i.test(x)?"tab='bill'":/backup|Integrity|security check/i.test(x)?"tab='set';av=false":''}
 let AA=false;
 function actionCard(acts,c,r){const R=acts.filter(a=>a[0]=='R'),Y=acts.filter(a=>a[0]!='R'),t=today(),dw=c?drawer(t):null,g=[];
@@ -850,12 +874,15 @@ function lockHtml(){if(AUTH==0)return '<div class="card"><div class="muted">Conn
 const udOut=()=>Object.values(S.closings).reduce((a,c)=>a+(c.ug||0)-(c.ur||0),0);
 function udCard(){const L=Object.keys(S.closings).sort().filter(d=>(S.closings[d].ug||0)||(S.closings[d].ur||0)).slice(-8).reverse();if(!L.length)return '';
  return `<div class="card"><h2>Udhaar</h2><div class="row"><span>Outstanding (given − recovered)</span><span class="pill ${udOut()>0?'Y':'G'}">${inr(udOut())}</span></div>`+L.map(d=>{const c=S.closings[d];return `<div class="row"><span>${d}<br><span class="muted">${esc(c.un||'')}</span></span><span style="text-align:right">${c.ug?'Given '+inr(c.ug):''}${c.ug&&c.ur?'<br>':''}${c.ur?'Recovered '+inr(c.ur):''}</span></div>`}).join('')+`<div class="muted">Customer-wise hisaab abhi note field se chalta hai.</div></div>`}
+function fbCard(){const F=(S.fb||[]).slice().sort((a,b)=>b.at-a.at);if(!F.length)return '';const by={},st=r=>'★'.repeat(r)+'☆'.repeat(5-r);
+ F.forEach(f=>{const k=f.by||f.sn||'?';const e=by[k]=by[k]||{n:(empByTail(f.by)||{}).name||f.sn||'Staff',s:0,c:0};e.s+=f.rating;e.c++});
+ return `<div class="card"><h2>Customer feedback</h2>`+Object.values(by).map(x=>`<div class="row"><span>${esc(x.n)}</span><b>${(x.s/x.c).toFixed(1)} ★ <span class="muted">(${x.c})</span></b></div>`).join('')+F.slice(0,6).map(f=>`<div class="row"><span style="color:#f59e0b">${st(f.rating)}</span><span class="muted" style="text-align:right">${esc((f.comment||'').slice(0,80))}<br>${esc(f.no)}</span></div>`).join('')+'</div>'}
 function dash(){const t=today(),c=S.closings[t],acts=[];let h='';
  const lowP=S.prod.filter(p=>p.active!==false&&stockSt(p)!='G');
  if(!c){const [hh,mm]=S.set.close.split(':');const late=new Date().getHours()*60+new Date().getMinutes()>+hh*60+ +mm;
   acts.push([late?'R':'Y',late?'Missing daily closing report':'Daily closing not submitted yet'])}
  let r;if(c){r=calc(c);if(r.pst!='G')acts.push([r.pst,'Check payment mismatch '+inr(r.pd)]);if(r.xst!='G')acts.push([r.xst,'Xerox variance '+inr(r.xd)]);if(c.prob)acts.push(['Y','Problem reported: '+c.prob]);const dw=drawer(t);if(dw&&dw.v!=0)acts.push([Math.abs(dw.v)>n(S.set.cashT)?'R':'Y','Cash drawer variance '+inr(dw.v)])}
- const so=supOut();if(so>0)acts.push(['Y','Supplier outstanding '+inr(so)]);if(udOut()>0)acts.push(['Y','Udhaar outstanding '+inr(udOut())]);
+ const so=supOut();if(so>0)acts.push(['Y','Supplier outstanding '+inr(so)]);if(udOut()>0)acts.push(['Y','Udhaar outstanding '+inr(udOut())]);(S.fb||[]).filter(f=>f.rating<=2&&Date.now()-f.at<3*864e5).forEach(f=>acts.push(['Y','Low rating '+f.rating+'★ on bill '+f.no+(f.comment?': '+f.comment.slice(0,60):'')]));
  expAl().forEach(a=>acts.push(a));staffAl().forEach(a=>acts.push(a));bkAl().forEach(a=>acts.push(a));secAl().forEach(a=>acts.push(a));opsAl().forEach(a=>acts.push(a));const hv=highVar();if(hv)acts.push(['R','High stock variance in '+hv+' product(s) — see Stock reconciliation']);
  const pw=pendingWA();if(pw)acts.push(['Y',pw+' bill(s) not sent on WhatsApp yet']);
  lowP.sort((a,b)=>(b.fast?1:0)-(a.fast?1:0)).forEach(p=>acts.push([p.fast?'R':stockSt(p),(p.stock<=0?'Out of stock: ':p.fast?'Fast-moving, low stock: ':'Low stock: ')+p.name]));
@@ -868,7 +895,7 @@ function dash(){const t=today(),c=S.closings[t],acts=[];let h='';
  <div class="row"><span>Sales vs payments difference</span><span class="pill ${r.pst}">${inr(r.pd)}</span></div></div>
  <div class="card"><h2>Xerox</h2><div class="row"><span>Copies</span><b>${r.copies}</b></div><div class="row"><span>Expected</span><b>${inr(r.exp)}</b></div><div class="row"><span>Reported</span><b>${inr(c.xa)}</b></div>
  <div class="row"><span>Difference</span><span class="pill ${r.xst}">${inr(r.xd)} ${r.xst=='G'?'Match':'Mismatch'}</span></div></div>`;
- h+=actCard();h+=drawCard();h+=udCard();h+=moneyCard(c?r.total:0);
+ h+=actCard();h+=drawCard();h+=udCard();h+=fbCard();h+=moneyCard(c?r.total:0);
  const cnt={R:0,Y:0,G:0};S.prod.filter(p=>p.active!==false).forEach(p=>cnt[stockSt(p)]++);
  h+=`<div class="card"><h2>Stock</h2><div class="row"><span>Out of stock</span><span class="pill R">${cnt.R}</span></div><div class="row"><span>Low stock</span><span class="pill Y">${cnt.Y}</span></div><div class="row"><span>Normal</span><span class="pill G">${cnt.G}</span></div></div>`;
  const days=Object.keys(S.closings).sort().slice(-7);
@@ -908,7 +935,7 @@ function saveSet(){if(busy('saveSet'+arguments[0]))return;const s=S.set;['name',
  S.audit=S.audit||[];const au={at:Date.now(),who:'OWNER',what:'Settings changed'};S.audit.push(au);save();saveCfg();put('audit/A'+au.at,au);render();}
 function render(){if(AUTH!=1){$('nav').innerHTML='';$('v').innerHTML=lockHtml();return}
  recalc();role=ADM?'owner':'emp';if(!TABS[role].some(t=>t[0]==tab))tab=TABS[role][0][0];
- $('shop').textContent=S.set.name;
+ $('shop').textContent=SHOPN();
  $('nav').innerHTML=TABS[role].map(t=>`<button class="${t[0]==tab?'on':''}" onclick="tab='${t[0]}';render()">${t[1]}</button>`).join('');
  $('v').innerHTML={dash,stock:stockV,purch:purchV,staff:staffV,me:meV,money,bill,dem,set:sett,close:closing}[tab]();live();blive();if($('pu_t'))pulive();dirty=false}
 
