@@ -946,31 +946,33 @@ function submitClose(){if(busy('submitClose'+arguments[0]))return;const c=readC(
 function dem(){const a30=demandAgg(30),a7=demandAgg(7);
  let h=niCard()+srForm()+`<div class="card"><h2>Log customer demand</h2><label for="di">Item requested (pick a product or type any item)</label><input id="di" list="bl" autocomplete="off"><datalist id="bl">${S.prod.filter(isAct).map(p=>`<option value="${esc(p.name)}">${esc(p.code||'')}</option>`).join('')}</datalist><div class="g2"><div><label for="dr">Customers asked</label><input id="dr" type="number" min="1" value="1"></div><div><label for="dq">Approx quantity</label><input id="dq" type="number" min="0"></div></div><div class="err" id="er"></div><button class="p" onclick="addDem()">Save request</button></div>`;
  h+=`<div class="card"><h2>Requests, last 30 days</h2>`+(a30.length?a30.map(d=>{const s=d.req>=S.set.dem2?'R':d.req>=S.set.dem1?'Y':'G';const w=a7.find(x=>x.item.toLowerCase()==d.item.toLowerCase());return `<div class="row"><span>${esc(d.item)}<br><span class="muted">7 days: ${w?w.req:0}</span></span><span class="pill ${s}">${d.req}${s=='R'?' High demand':s=='Y'?' Consider stocking':''}</span></div>`}).join(''):'<div class="muted">No requests logged yet.</div>')+'</div>';return h}
-const APPV='v13';
+const APPV='v14';
 let SRMSG='';
 const srLines=d=>d.ni==2?(d.lines||[]):[{k:'new',name:d.item,brand:'',mrp:d.sr||0,q:1,cat:d.cat||'',unit:d.unit||'Piece'}];
 const pendN=()=>S.demand.filter(d=>d.ni>=1&&!d.st).length;
-let SR=[];
+let SR=[],SRL=false,SRLAST={};
+const srSave=()=>{try{localStorage.setItem('shop_sr_'+UID,JSON.stringify(SR))}catch(e){}};
+const srLoad=()=>{if(SRL)return;SRL=true;try{const x=JSON.parse(localStorage.getItem('shop_sr_'+UID)||'[]');if(Array.isArray(x)&&x.length)SR=x}catch(e){}};
 const srSum=L=>L.length+' item: '+L.slice(0,3).map(l=>l.name).join(', ')+(L.length>3?' +'+(L.length-3)+' aur':'');
 function srAdd(){const E=m=>{$('er2').textContent=m},k=$('sr_k').value,nm=$('sr_n').value.trim(),q=n($('sr_q').value),mrp=n($('sr_m').value),br=$('sr_b').value.trim();
  if(!nm)return E('Item ka naam likho.');if(!(q>0))return E('Quantity likho.');const ex=bfind(nm);
- if(k=='add'){if(!ex)return E('Ye item list me nahi mila. "Naya item" chuno.');if(SR.some(l=>l.pid==ex.id))return E('Ye item pehle hi jud chuka hai.');SR.push({k:'add',pid:ex.id,name:ex.name,brand:br||ex.brand||'',mrp,q})}
- else{if(ex)return E('Ye item pehle se list me hai ("'+ex.name+'"). "Purane item me stock" chuno.');if(SR.some(l=>l.name.toLowerCase()==nm.toLowerCase()))return E('Ye item pehle hi jud chuka hai.');if(!(mrp>0))return E('MRP likho.');if(!$('sr_c').value)return E('Category chuno.');SR.push({k:'new',name:nm,brand:br,mrp,q,cat:$('sr_c').value,unit:$('sr_u').value.trim()||'Piece'})}
- render()}
-function srDel(i){SR.splice(i,1);render()}
+ if(k=='add'){if(!ex)return E('Ye item list me nahi mila. "Naya item" chuno.');if(SR.some(l=>l.pid==ex.id))return E('Ye item pehle hi jud chuka hai.');SR.push({k:'add',pid:ex.id,name:ex.name,brand:br||ex.brand||'',mrp,q});SRLAST={k:'add',b:br}}
+ else{if(ex)return E('Ye item pehle se list me hai ("'+ex.name+'"). "Purane item me stock" chuno.');if(SR.some(l=>l.name.toLowerCase()==nm.toLowerCase()))return E('Ye item pehle hi jud chuka hai.');if(!(mrp>0))return E('MRP likho.');if(!$('sr_c').value)return E('Category chuno.');SR.push({k:'new',name:nm,brand:br,mrp,q,cat:$('sr_c').value,unit:$('sr_u').value.trim()||'Piece'});SRLAST={k:'new',b:br,c:$('sr_c').value,u:$('sr_u').value.trim()||'Piece'}}
+ srSave();render();setTimeout(()=>{const e=$('sr_n');if(e)e.focus()},60)}
+function srDel(i){SR.splice(i,1);srSave();render()}
 function srSend(){if(busy('srSend'+arguments[0]))return;if(!SR.length){$('er2').textContent='Pehle kam se kam ek item jodo.';return}
  const o={id:'D'+Date.now(),date:today(),item:srSum(SR),req:1,qty:0,ni:2,lines:SR.map(l=>({...l})),note:($('sr_t')||{value:''}).value.trim(),by:role,who:WHO()};
- o.u=UID;S.demand.push(o);save();const pth='demand/'+UID+'/r/'+o.id;put(pth,o);SR=[];SRMSG='⏳ Owner ko bhej rahe hain…';render();
- (Q[pth]||Promise.resolve()).then(()=>{if(FAIL[pth]){SRMSG='❌ Owner tak nahi pahunchi. Error: '+((window.FERR||{})[pth]||'?')+'. Ye screen owner ko dikhao.';alert(SRMSG)}else SRMSG='✅ Request owner tak pahunch gayi ('+new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})+')';render()})}
-function srForm(){return `<div class="card"><h2>Maal aaya / Naya item</h2><div class="muted">Naya item ya purane item me stock badhane ke liye yahan likho. Owner approve karega, tab stock, code aur hisaab khud update ho jayega.</div>
+ o.u=UID;S.demand.push(o);save();const pth='demand/'+UID+'/r/'+o.id;put(pth,o);SR=[];srSave();SRMSG='⏳ Owner ko bhej rahe hain…';render();
+ (Q[pth]||Promise.resolve()).then(()=>{if(FAIL[pth]){SR=o.lines.map(l=>({...l}));srSave();S.demand=S.demand.filter(x=>x.id!=o.id);delete FAIL[pth];SRMSG='❌ Owner tak nahi pahunchi. Error: '+((window.FERR||{})[pth]||'?')+'. Aapki list wapas aa gayi hai, dobara bhejo. Ye screen owner ko dikhao.';alert(SRMSG)}else SRMSG='✅ Request owner tak pahunch gayi ('+new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})+')';render()})}
+function srForm(){srLoad();return `<div class="card"><h2>Maal aaya / Naya item</h2><div class="muted">Naya item ya purane item me stock badhane ke liye yahan likho. Owner approve karega, tab stock, code aur hisaab khud update ho jayega.</div>
  ${SRMSG?`<div class="act ${SRMSG[0]=='❌'?'R':SRMSG[0]=='⏳'?'Y':'G'}" style="margin:8px 0">${esc(SRMSG)}</div>`:''}<datalist id="srl">${S.prod.filter(isAct).map(p=>`<option value="${esc(p.name)}">${esc(p.code||'')}</option>`).join('')}</datalist>
  ${SR.length?'<div class="act R" style="margin:8px 0"><b>Abhi ye owner ko NAHI gaya.</b> Niche "Owner ko bhejo" dabao.</div><div style="margin:8px 0">'+SR.map((l,i)=>`<div class="row"><span>${esc(l.name)}<br><span class="muted">${l.k=='new'?'NAYA':'Stock +'} · Qty ${l.q} · MRP ${inr(l.mrp)}${l.brand?' · '+esc(l.brand):''}</span></span><button class="s" style="padding:6px 12px" onclick="srDel(${i})">✕</button></div>`).join('')+'<label for="sr_t">Note (optional)</label><input id="sr_t" autocomplete="off"><button class="p" onclick="srSend()">Owner ko bhejo ('+SR.length+' item)</button></div>':''}
- <label for="sr_k">Kya hai?</label><select id="sr_k" class="f" onchange="document.getElementById('sr_nw').style.display=this.value=='new'?'':'none'"><option value="new">Naya item (list me nahi hai)</option><option value="add">Purane item me stock badhao</option></select>
+ <label for="sr_k">Kya hai?</label><select id="sr_k" class="f" onchange="document.getElementById('sr_nw').style.display=this.value=='new'?'':'none'"><option value="new">Naya item (list me nahi hai)</option><option value="add"${SRLAST.k=='add'?' selected':''}>Purane item me stock badhao</option></select>
  <label for="sr_n">Item ka naam</label><input id="sr_n" list="srl" autocomplete="off">
- <div class="g2"><div><label for="sr_b">Company / Brand</label><input id="sr_b" autocomplete="off"></div><div><label for="sr_m">MRP (₹)</label><input id="sr_m" type="number" inputmode="decimal" min="0"></div></div>
+ <div class="g2"><div><label for="sr_b">Company / Brand</label><input id="sr_b" autocomplete="off" value="${esc(SRLAST.b||'')}"></div><div><label for="sr_m">MRP (₹)</label><input id="sr_m" type="number" inputmode="decimal" min="0"></div></div>
  <label for="sr_q">Quantity</label><input id="sr_q" type="number" inputmode="decimal" min="0">
- <div id="sr_nw" class="g2">${catSel('sr_c','Category (naye item ke liye)','')}<div><label for="sr_u">Unit</label><input id="sr_u" value="Piece"></div></div>
- <div class="err" id="er2"></div><button class="s" style="width:100%;padding:12px" onclick="srAdd()">+ Is item ko list me jodo</button></div>`}
+ <div id="sr_nw" class="g2" style="${SRLAST.k=='add'?'display:none':''}">${catSel('sr_c','Category (naye item ke liye)',SRLAST.c||'')}<div><label for="sr_u">Unit</label><input id="sr_u" value="${esc(SRLAST.u||'Piece')}"></div></div>
+ <div class="err" id="er2"></div><button class="s" style="width:100%;padding:12px" onclick="srAdd()">+ Is item ko list me jodo</button></div>${SR.length?`<div style="position:fixed;left:12px;right:12px;bottom:12px;z-index:20"><button class="p" style="box-shadow:0 2px 10px #0006" onclick="srSend()">Owner ko bhejo (${SR.length} item) →</button></div>`:''}`}
 function srOwn(d){const id=d.id,sl='rq_sl_'+id;
  return `<div class="card"><b>${esc(d.date)} · ${esc(d.who||'')}</b>${d.note?'<div class="muted">'+esc(d.note)+'</div>':''}
  ${srLines(d).map((l,i)=>{const p=l.k=='add'?S.prod.find(x=>x.id==l.pid):null;return `<div style="border-top:1px solid #8884;margin-top:8px;padding-top:8px"><b>${esc(l.name)}</b> <span class="pill ${l.k=='new'?'Y':'G'}">${l.k=='new'?'NAYA · '+esc(l.cat||''):'Stock +'}</span><div class="muted">${l.brand?esc(l.brand)+' · ':''}MRP ${inr(l.mrp)}${p?' · Abhi stock '+f2(p.stock||0)+' · Purana cost '+inr2(p.pr||0)+' · Rate '+inr2(p.sr||0):''}</div>${l.k=='new'?catSel('rq_c_'+id+'_'+i,'Category',l.cat||''):''}
