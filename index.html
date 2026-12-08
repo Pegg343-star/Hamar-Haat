@@ -2,6 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Hamar Haat</title>
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0">
 <link href="https://fonts.googleapis.com/css2?family=Hind:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#f4f6f8;--card:#fff;--ink:#14213d;--mute:#5b6678;--line:#dde3ea;--g:#16794a;--gb:#e3f4ea;--y:#9a6700;--yb:#fff3cd;--r:#b3261e;--rb:#fde7e5;--ac:#14213d;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -128,7 +129,7 @@ async function connect(){const _q=new URLSearchParams(location.search).get('b');
  ADM=await u.canEdit();UID=(await u.id())||'';if(ADM&&!UID)UID='OWNER0';
  if(!ADM&&!UID){AUTH=3;render();return}
  if(!ADM&&(typeof u.can=='function'?await u.can('data.write'):null)===false){AUTH=4;render();return}
- AUTH=1;$('who').textContent=ADM?'Owner':'Employee';if(window.LOCALMODE||window.FBMODE)$('who').innerHTML+=' · <a href="#" onclick="localLogout();return false">Logout</a>';
+ AUTH=1;$('who').textContent=(ADM?'Owner':'Employee')+' · '+APPV;if(window.LOCALMODE||window.FBMODE)$('who').innerHTML+=' · <a href="#" onclick="localLogout();return false">Logout</a>';
  setTimeout(()=>{if(!LIVE){const e=$('sync');if(e){e.className='pill R';e.textContent='Offline · showing saved copy'}}},10000);
  const lis=(nm,q,fn,adm)=>{FN[nm]=fn;if(adm===true&&!ADM||adm==='emp'&&ADM)return;q.onSnapshot(s=>{if(!s.metadata.fromCache&&!LIVE){LIVE=true;stat()}if(!s.metadata.fromCache)LIVEN[nm]=true;const dd=s.docs.map(d=>({...d.data(),_id:d.id}));if(FAMS.includes(nm)){FD[nm].flat=dd;famMerge(nm);return}RAW[nm]=dd;fn(dd);if(nm=='seal')schedIntegrity();if(!dirty)render()},e=>{console.error(e);const x=$('sync');if(x){x.className='pill R';x.textContent='Sync error'}})};
  const cl=a=>a.map(({_id,...x})=>x);
@@ -901,7 +902,7 @@ function dash(){const t=today(),c=S.closings[t],acts=[];let h='';
  if(!c){const [hh,mm]=S.set.close.split(':');const late=new Date().getHours()*60+new Date().getMinutes()>+hh*60+ +mm;
   acts.push([late?'R':'Y',late?'Missing daily closing report':'Daily closing not submitted yet'])}
  let r;if(c){r=calc(c);if(r.pst!='G')acts.push([r.pst,'Check payment mismatch '+inr(r.pd)]);if(r.xst!='G')acts.push([r.xst,'Xerox variance '+inr(r.xd)]);if(c.prob)acts.push(['Y','Problem reported: '+c.prob]);const dw=drawer(t);if(dw&&dw.v!=0)acts.push([Math.abs(dw.v)>n(S.set.cashT)?'R':'Y','Cash drawer variance '+inr(dw.v)])}
- const so=supOut();if(so>0)acts.push(['Y','Supplier outstanding '+inr(so)]);if(udOut()>0)acts.push(['Y','Udhaar outstanding '+inr(udOut())]);{const pn=S.demand.filter(d=>d.ni==2&&!d.st).length;if(pn)acts.push(['Y',pn+' stock request staff se. Demand tab me approve karo']);}(S.fb||[]).filter(f=>f.rating<=2&&Date.now()-f.at<3*864e5).forEach(f=>acts.push(['Y','Low rating '+f.rating+'★ on bill '+f.no+(f.comment?': '+f.comment.slice(0,60):'')]));
+ const so=supOut();if(so>0)acts.push(['Y','Supplier outstanding '+inr(so)]);if(udOut()>0)acts.push(['Y','Udhaar outstanding '+inr(udOut())]);{const pn=pendN();if(pn)acts.push(['R',pn+' stock/item request staff se pending hai. Demand tab me approve karo']);}(S.fb||[]).filter(f=>f.rating<=2&&Date.now()-f.at<3*864e5).forEach(f=>acts.push(['Y','Low rating '+f.rating+'★ on bill '+f.no+(f.comment?': '+f.comment.slice(0,60):'')]));
  expAl().forEach(a=>acts.push(a));staffAl().forEach(a=>acts.push(a));bkAl().forEach(a=>acts.push(a));secAl().forEach(a=>acts.push(a));opsAl().forEach(a=>acts.push(a));const hv=highVar();if(hv)acts.push(['R','High stock variance in '+hv+' product(s) — see Stock reconciliation']);
  const pw=pendingWA();if(pw)acts.push(['Y',pw+' bill(s) not sent on WhatsApp yet']);
  lowP.sort((a,b)=>(b.fast?1:0)-(a.fast?1:0)).forEach(p=>acts.push([p.fast?'R':stockSt(p),(p.stock<=0?'Out of stock: ':p.fast?'Fast-moving, low stock: ':'Low stock: ')+p.name]));
@@ -945,6 +946,9 @@ function submitClose(){if(busy('submitClose'+arguments[0]))return;const c=readC(
 function dem(){const a30=demandAgg(30),a7=demandAgg(7);
  let h=niCard()+srForm()+`<div class="card"><h2>Log customer demand</h2><label for="di">Item requested (pick a product or type any item)</label><input id="di" list="bl" autocomplete="off"><datalist id="bl">${S.prod.filter(isAct).map(p=>`<option value="${esc(p.name)}">${esc(p.code||'')}</option>`).join('')}</datalist><div class="g2"><div><label for="dr">Customers asked</label><input id="dr" type="number" min="1" value="1"></div><div><label for="dq">Approx quantity</label><input id="dq" type="number" min="0"></div></div><div class="err" id="er"></div><button class="p" onclick="addDem()">Save request</button></div>`;
  h+=`<div class="card"><h2>Requests, last 30 days</h2>`+(a30.length?a30.map(d=>{const s=d.req>=S.set.dem2?'R':d.req>=S.set.dem1?'Y':'G';const w=a7.find(x=>x.item.toLowerCase()==d.item.toLowerCase());return `<div class="row"><span>${esc(d.item)}<br><span class="muted">7 days: ${w?w.req:0}</span></span><span class="pill ${s}">${d.req}${s=='R'?' High demand':s=='Y'?' Consider stocking':''}</span></div>`}).join(''):'<div class="muted">No requests logged yet.</div>')+'</div>';return h}
+const APPV='v12';
+const srLines=d=>d.ni==2?(d.lines||[]):[{k:'new',name:d.item,brand:'',mrp:d.sr||0,q:1,cat:d.cat||'',unit:d.unit||'Piece'}];
+const pendN=()=>S.demand.filter(d=>d.ni>=1&&!d.st).length;
 let SR=[];
 const srSum=L=>L.length+' item: '+L.slice(0,3).map(l=>l.name).join(', ')+(L.length>3?' +'+(L.length-3)+' aur':'');
 function srAdd(){const E=m=>{$('er2').textContent=m},k=$('sr_k').value,nm=$('sr_n').value.trim(),q=n($('sr_q').value),mrp=n($('sr_m').value),br=$('sr_b').value.trim();
@@ -968,7 +972,7 @@ function srForm(){return `<div class="card"><h2>Maal aaya / Naya item</h2><div c
  ${SR.length?`<label for="sr_t">Note (optional)</label><input id="sr_t" autocomplete="off"><button class="p" onclick="srSend()">Owner ko bhejo (${SR.length} item)</button>`:''}</div>`}
 function srOwn(d){const id=d.id,sl='rq_sl_'+id;
  return `<div class="card"><b>${esc(d.date)} · ${esc(d.who||'')}</b>${d.note?'<div class="muted">'+esc(d.note)+'</div>':''}
- ${(d.lines||[]).map((l,i)=>{const p=l.k=='add'?S.prod.find(x=>x.id==l.pid):null;return `<div style="border-top:1px solid #8884;margin-top:8px;padding-top:8px"><b>${esc(l.name)}</b> <span class="pill ${l.k=='new'?'Y':'G'}">${l.k=='new'?'NAYA · '+esc(l.cat||''):'Stock +'}</span><div class="muted">${l.brand?esc(l.brand)+' · ':''}MRP ${inr(l.mrp)}${p?' · Abhi stock '+f2(p.stock||0)+' · Purana cost '+inr2(p.pr||0)+' · Rate '+inr2(p.sr||0):''}</div>
+ ${srLines(d).map((l,i)=>{const p=l.k=='add'?S.prod.find(x=>x.id==l.pid):null;return `<div style="border-top:1px solid #8884;margin-top:8px;padding-top:8px"><b>${esc(l.name)}</b> <span class="pill ${l.k=='new'?'Y':'G'}">${l.k=='new'?'NAYA · '+esc(l.cat||''):'Stock +'}</span><div class="muted">${l.brand?esc(l.brand)+' · ':''}MRP ${inr(l.mrp)}${p?' · Abhi stock '+f2(p.stock||0)+' · Purana cost '+inr2(p.pr||0)+' · Rate '+inr2(p.sr||0):''}</div>${l.k=='new'?catSel('rq_c_'+id+'_'+i,'Category',l.cat||''):''}
  <div class="g2"><div><label>Qty</label><input id="rq_q_${id}_${i}" type="number" inputmode="decimal" value="${l.q}"></div><div><label>Purchase price (₹/unit)</label><input id="rq_p_${id}_${i}" type="number" inputmode="decimal" min="0"></div></div>
  <div class="g2"><div><label>Selling price (₹)</label><input id="rq_s_${id}_${i}" type="number" inputmode="decimal" min="0" value="${p?(p.sr||''):(l.mrp||'')}"></div>${p&&p.bt?`<div><label>Expiry date</label><input id="rq_e_${id}_${i}" type="date"></div>`:'<div></div>'}</div></div>`}).join('')}
  <label>Supplier</label><input id="rq_sup_${id}" list="${sl}" autocomplete="off"><datalist id="${sl}">${suppliers().map(s=>`<option value="${esc(s.name)}">`).join('')}</datalist>
@@ -976,8 +980,8 @@ function srOwn(d){const id=d.id,sl='rq_sl_'+id;
  <div class="err" id="rq_er_${id}"></div><div style="display:flex;gap:8px"><button class="p" style="margin-top:8px" onclick="srOk('${id}')">Approve</button><button class="s" style="margin-top:8px;padding:12px" onclick="srNo('${id}')">Reject</button></div></div>`}
 function srOk(id){if(busy('srOk'+id))return;const d=S.demand.find(x=>x.id==id);if(!ADM||!d||d.st)return;const E=m=>{$('rq_er_'+id).textContent=m},v=k=>$(k)?n($(k).value):0,sup0=$('rq_sup_'+id).value.trim(),bill=$('rq_b_'+id).value.trim(),paid=v('rq_pd_'+id);
  if(!sup0)return E('Supplier ka naam likho.');const R=[];let loss=0;
- for(let i=0;i<d.lines.length;i++){const l=d.lines[i],q=v('rq_q_'+id+'_'+i),pr=v('rq_p_'+id+'_'+i),sr=v('rq_s_'+id+'_'+i),ex=$('rq_e_'+id+'_'+i)?$('rq_e_'+id+'_'+i).value:'',p=l.k=='add'?S.prod.find(x=>x.id==l.pid):null;
-  if(l.k=='add'&&!p)return E(l.name+': item list me nahi mila.');if(!(q>0))return E(l.name+': quantity 0 se zyada ho.');if(!(pr>0))return E(l.name+': purchase price likho.');if(!(sr>0))return E(l.name+': selling price likho.');
+ const LS=srLines(d);for(let i=0;i<LS.length;i++){const l0=LS[i],cat=l0.k=='new'?(($('rq_c_'+id+'_'+i)||{}).value||l0.cat||''):'',l={...l0,cat},q=v('rq_q_'+id+'_'+i),pr=v('rq_p_'+id+'_'+i),sr=v('rq_s_'+id+'_'+i),ex=$('rq_e_'+id+'_'+i)?$('rq_e_'+id+'_'+i).value:'',p=l.k=='add'?S.prod.find(x=>x.id==l.pid):null;
+  if(l.k=='add'&&!p)return E(l.name+': item list me nahi mila.');if(l.k=='new'&&!cat)return E(l.name+': category chuno.');if(!(q>0))return E(l.name+': quantity 0 se zyada ho.');if(!(pr>0))return E(l.name+': purchase price likho.');if(!(sr>0))return E(l.name+': selling price likho.');
   if(p&&p.bt&&!ex)return E(l.name+': expiry date likho.');if(sr<pr)loss++;R.push({l,q,pr,sr,ex,p})}
  const sub=f2(R.reduce((a,r)=>a+r.q*r.pr,0));if(paid<0||paid>sub)return E('Diya hua amount 0 se '+inr2(sub)+' ke beech ho.');
  if(bill&&S.purch.some(u=>!u.void&&supK(u.sup)==supK(sup0)&&u.bill&&u.bill.toLowerCase()==bill.toLowerCase()))return E('Is supplier ka ye bill number pehle se darj hai.');
@@ -992,8 +996,8 @@ function srOk(id){if(busy('srOk'+id))return;const d=S.demand.find(x=>x.id==id);i
  S.purch.push(u);put('purchases/'+pid0,u);if(paid>0)addPay(sup,pid0,paid,PMS[0],today(),'Paid at purchase');
  d.st='done';d.pc=pid0;patch('demand/'+d.u+'/r/'+d.id,{st:'done',pc:pid0},d);render()}
 function srNo(id){const d=S.demand.find(x=>x.id==id);if(!ADM||!d||d.st)return;d.st='rejected';patch('demand/'+d.u+'/r/'+d.id,{st:'rejected'},d);render()}
-function niCard(){const L=S.demand.filter(d=>d.ni==2).sort((a,b)=>b.id<a.id?-1:1);
- const stl=d=>d.st=='done'?['G','Approve ho gaya'+(d.pc?' · '+esc(d.pc):'')]:d.st=='rejected'?['R','Reject']:['Y','Pending'],lsum=d=>(d.lines||[]).map(l=>esc(l.name)+' ('+(l.k=='new'?'naya, ':'')+l.q+')').join(', ');
+function niCard(){const L=S.demand.filter(d=>d.ni>=1).sort((a,b)=>b.id<a.id?-1:1);
+ const stl=d=>d.st=='done'?['G','Approve ho gaya'+(d.pc?' · '+esc(d.pc):'')]:d.st=='rejected'?['R','Reject']:['Y','Pending'],lsum=d=>srLines(d).map(l=>esc(l.name)+' ('+(l.k=='new'?'naya, ':'')+l.q+')').join(', ');
  const own=!ADM&&L.length?`<div class="card"><h2>Meri stock requests</h2>`+L.slice(0,8).map(d=>{const s=stl(d);return `<div class="row"><span>${esc(d.date)}<br><span class="muted">${lsum(d)}</span></span><span class="pill ${s[0]}">${s[1]}</span></div>`}).join('')+'</div>':'';
  const pend=ADM?L.filter(d=>!d.st):[];
  return (pend.length?`<div class="card"><h2>Staff ke stock requests (${pend.length})</h2><div class="muted">Har item ka purchase price aur selling price bharo, supplier ka naam likho, phir Approve. Code, stock, cost aur supplier ka hisaab khud ho jayega.</div></div>`+pend.map(srOwn).join(''):'')+own}
@@ -1008,7 +1012,7 @@ function saveSet(){if(busy('saveSet'+arguments[0]))return;const s=S.set;['name',
 function render(){if(AUTH!=1){$('nav').innerHTML='';$('v').innerHTML=lockHtml();return}
  recalc();role=ADM?'owner':'emp';if(!TABS[role].some(t=>t[0]==tab))tab=TABS[role][0][0];
  $('shop').textContent=SHOPN();
- $('nav').innerHTML=TABS[role].map(t=>`<button class="${t[0]==tab?'on':''}" onclick="tab='${t[0]}';render()">${t[1]}</button>`).join('');
+ $('nav').innerHTML=TABS[role].map(t=>`<button class="${t[0]==tab?'on':''}" onclick="tab='${t[0]}';render()">${t[1]}${t[0]=='dem'&&ADM&&pendN()?' ('+pendN()+')':''}</button>`).join('');
  $('v').innerHTML={dash,stock:stockV,purch:purchV,staff:staffV,me:meV,money,bill,dem,set:sett,close:closing}[tab]();live();blive();if($('pu_t'))pulive();dirty=false}
 
 $('v').addEventListener('input',()=>{dirty=true});
