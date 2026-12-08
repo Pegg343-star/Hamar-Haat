@@ -175,7 +175,7 @@ function calc(c){const total=c.st+c.xs+c.pr+c.cd+c.ot;const pay=c.cash+c.upi+c.o
  return{total,pay,ug,ur,pd,avg:c.cust>0?total/c.cust:0,copies,exp,xd,pst:Math.abs(pd)==0?'G':Math.abs(pd)>S.set.payT?'R':'Y',xst:Math.abs(xd)==0?'G':Math.abs(xd)>S.set.xT?'R':'Y'}}
 function stockSt(p){return p.stock<=0?'R':p.stock<=p.min?'Y':'G'}
 function demandAgg(days){const lim=Date.now()-days*864e5,m={};
- S.demand.filter(d=>new Date(d.date).getTime()>=lim).forEach(d=>{const k=d.pid||d.item.toLowerCase();m[k]=m[k]||{item:d.item,pid:d.pid,req:0};m[k].req+=d.req});
+ S.demand.filter(d=>!d.ni&&new Date(d.date).getTime()>=lim).forEach(d=>{const k=d.pid||d.item.toLowerCase();m[k]=m[k]||{item:d.item,pid:d.pid,req:0};m[k].req+=d.req});
  return Object.values(m).sort((a,b)=>b.req-a.req)}
 // ---- money module (owner only) ----
 const MT={setup:'Shop Setup / Investment',opex:'Operating Expense',repair:'Repair & Maintenance',stock:'Stock / Inventory Purchase',emp:'Employee Related',mkt:'Marketing',gov:'Government / License',misc:'Miscellaneous'};
@@ -597,7 +597,7 @@ function empMonth(e,ym){const D=days(e,ym),t=today(),nd=dim(ym),g=n(S.set.grace)
  sc.stock=stockShared(ym);info.stock='Shop-level shortage vs stock value, shared by all staff';
  const cp=S.compl.filter(x=>x.eid==e.id&&inM(x.d,ym));sc.compl=pd.length||cp.length?1-Math.min(1,cp.reduce((a,x)=>a+({1:.15,2:.35,3:1}[x.sv]||.15),0)):null;info.compl=cp.length+' complaint(s)';
  const sched=D.filter(x=>x.st=='P'||x.st=='H'||x.st=='A'),prs=P+0.5*H;sc.att=sched.length?Math.min(1,prs/sched.length):null;info.att=prs+' of '+sched.length+' scheduled days present';
- const dm=S.demand.filter(x=>x.who==tail&&inM(x.date,ym)).length,tg=(n(S.set.demT)||0.5)*pd.length;sc.dem=tg>0?Math.min(1,dm/tg):null;info.dem=dm+' logged, expected about '+Math.round(tg);
+ const dm=S.demand.filter(x=>!x.ni&&x.who==tail&&inM(x.date,ym)).length,tg=(n(S.set.demT)||0.5)*pd.length;sc.dem=tg>0?Math.min(1,dm/tg):null;info.dem=dm+' logged, expected about '+Math.round(tg);
  const lines=[],dev=[];S.bills.filter(b=>!b.void&&b.by==tail&&inM(b.d,ym)).forEach(b=>b.items.forEach(i=>{if(i.lp){lines.push(i);if(Math.abs(i.r-i.lp)>0.009&&!b.pok)dev.push({b,i})}}));
  sc.price=lines.length?1-Math.min(1,dev.length/lines.length*4):null;info.price=dev.length+' of '+lines.length+' billed lines off list price (not approved)';
  const wi=pd.filter(x=>x.a&&x.a.in).length;sc.punct=wi?Math.max(0,1-(late+early)/wi):null;info.punct=late+' late, '+early+' early, '+noout+' without check-out';
@@ -901,7 +901,7 @@ function dash(){const t=today(),c=S.closings[t],acts=[];let h='';
  if(!c){const [hh,mm]=S.set.close.split(':');const late=new Date().getHours()*60+new Date().getMinutes()>+hh*60+ +mm;
   acts.push([late?'R':'Y',late?'Missing daily closing report':'Daily closing not submitted yet'])}
  let r;if(c){r=calc(c);if(r.pst!='G')acts.push([r.pst,'Check payment mismatch '+inr(r.pd)]);if(r.xst!='G')acts.push([r.xst,'Xerox variance '+inr(r.xd)]);if(c.prob)acts.push(['Y','Problem reported: '+c.prob]);const dw=drawer(t);if(dw&&dw.v!=0)acts.push([Math.abs(dw.v)>n(S.set.cashT)?'R':'Y','Cash drawer variance '+inr(dw.v)])}
- const so=supOut();if(so>0)acts.push(['Y','Supplier outstanding '+inr(so)]);if(udOut()>0)acts.push(['Y','Udhaar outstanding '+inr(udOut())]);{const pn=S.demand.filter(d=>d.ni&&!d.st).length;if(pn)acts.push(['Y',pn+' naya item request staff se. Demand tab me approve karo']);}(S.fb||[]).filter(f=>f.rating<=2&&Date.now()-f.at<3*864e5).forEach(f=>acts.push(['Y','Low rating '+f.rating+'★ on bill '+f.no+(f.comment?': '+f.comment.slice(0,60):'')]));
+ const so=supOut();if(so>0)acts.push(['Y','Supplier outstanding '+inr(so)]);if(udOut()>0)acts.push(['Y','Udhaar outstanding '+inr(udOut())]);{const pn=S.demand.filter(d=>d.ni==2&&!d.st).length;if(pn)acts.push(['Y',pn+' stock request staff se. Demand tab me approve karo']);}(S.fb||[]).filter(f=>f.rating<=2&&Date.now()-f.at<3*864e5).forEach(f=>acts.push(['Y','Low rating '+f.rating+'★ on bill '+f.no+(f.comment?': '+f.comment.slice(0,60):'')]));
  expAl().forEach(a=>acts.push(a));staffAl().forEach(a=>acts.push(a));bkAl().forEach(a=>acts.push(a));secAl().forEach(a=>acts.push(a));opsAl().forEach(a=>acts.push(a));const hv=highVar();if(hv)acts.push(['R','High stock variance in '+hv+' product(s) — see Stock reconciliation']);
  const pw=pendingWA();if(pw)acts.push(['Y',pw+' bill(s) not sent on WhatsApp yet']);
  lowP.sort((a,b)=>(b.fast?1:0)-(a.fast?1:0)).forEach(p=>acts.push([p.fast?'R':stockSt(p),(p.stock<=0?'Out of stock: ':p.fast?'Fast-moving, low stock: ':'Low stock: ')+p.name]));
@@ -943,22 +943,60 @@ function submitClose(){if(busy('submitClose'+arguments[0]))return;const c=readC(
  S.closings[today()]=c;S.audit=(S.audit||[]);S.audit.push({at:c.at,who:c.by,what:(old?'Closing replaced':'Closing submitted'),date:today()});
  save();c.u=UID;c.d=today();put('closings/'+UID+'/r/'+today(),c);if(ADM)put('audit/A'+c.at,S.audit[S.audit.length-1]);errMsg='';tab=role=='owner'?'dash':'close';render();alert('Daily closing saved.')}
 function dem(){const a30=demandAgg(30),a7=demandAgg(7);
- let h=niCard()+`<div class="card"><h2>Naya item add karo (request)</h2><div class="muted">Jo item list me nahi hai wo yahan bhejo. Owner approve karega to code ke saath list me aa jayega. Tab tak bill me item ka naam khud likhkar bech sakte ho.</div><label for="ni_n">Item ka naam (size / brand ke saath)</label><input id="ni_n" autocomplete="off"><div class="g2"><div><label for="ni_r">Bikri rate (₹)</label><input id="ni_r" type="number" inputmode="decimal" min="0"></div><div><label for="ni_u">Unit</label><input id="ni_u" list="du" placeholder="Piece"></div></div>${catSel('ni_c','Category','')}<label for="ni_t">Note (optional)</label><input id="ni_t" autocomplete="off"><div class="err" id="er2"></div><button class="p" onclick="addNI()">Request bhejo</button></div>
- `+`<div class="card"><h2>Log customer demand</h2><label for="di">Item requested (pick a product or type any item)</label><input id="di" list="bl" autocomplete="off"><datalist id="bl">${S.prod.filter(isAct).map(p=>`<option value="${esc(p.name)}">${esc(p.code||'')}</option>`).join('')}</datalist><div class="g2"><div><label for="dr">Customers asked</label><input id="dr" type="number" min="1" value="1"></div><div><label for="dq">Approx quantity</label><input id="dq" type="number" min="0"></div></div><div class="err" id="er"></div><button class="p" onclick="addDem()">Save request</button></div>`;
+ let h=niCard()+srForm()+`<div class="card"><h2>Log customer demand</h2><label for="di">Item requested (pick a product or type any item)</label><input id="di" list="bl" autocomplete="off"><datalist id="bl">${S.prod.filter(isAct).map(p=>`<option value="${esc(p.name)}">${esc(p.code||'')}</option>`).join('')}</datalist><div class="g2"><div><label for="dr">Customers asked</label><input id="dr" type="number" min="1" value="1"></div><div><label for="dq">Approx quantity</label><input id="dq" type="number" min="0"></div></div><div class="err" id="er"></div><button class="p" onclick="addDem()">Save request</button></div>`;
  h+=`<div class="card"><h2>Requests, last 30 days</h2>`+(a30.length?a30.map(d=>{const s=d.req>=S.set.dem2?'R':d.req>=S.set.dem1?'Y':'G';const w=a7.find(x=>x.item.toLowerCase()==d.item.toLowerCase());return `<div class="row"><span>${esc(d.item)}<br><span class="muted">7 days: ${w?w.req:0}</span></span><span class="pill ${s}">${d.req}${s=='R'?' High demand':s=='Y'?' Consider stocking':''}</span></div>`}).join(''):'<div class="muted">No requests logged yet.</div>')+'</div>';return h}
-function addNI(){if(busy('addNI'+arguments[0]))return;const E=m=>{$('er2').textContent=m},nm=$('ni_n').value.trim(),sr=n($('ni_r').value);
- if(!nm)return E('Item ka naam likho.');if(!$('ni_c').value)return E('Category chuno.');if(sr<=0)return E('Bikri rate (₹) likho.');if(bfind(nm))return E('Ye item pehle se list me hai.');
- if(S.demand.some(d=>d.ni&&!d.st&&d.item.toLowerCase()==nm.toLowerCase()))return E('Is item ki request pehle se pending hai.');
- const o={id:'D'+Date.now(),date:today(),item:nm,req:1,qty:0,ni:1,sr,unit:$('ni_u').value.trim()||'Piece',cat:$('ni_c').value.trim(),note:$('ni_t').value.trim(),by:role,who:WHO()};o.u=UID;S.demand.push(o);save();put('demand/'+UID+'/r/'+o.id,o);render()}
-function niOk(id){const d=S.demand.find(x=>x.id==id);if(!ADM||!d||d.st)return;const code=nextCode(d.cat),now=Date.now();
- const p=normP({id:nextPid(),name:d.item,code,cat:d.cat||'',unit:d.unit||'Piece',sr:d.sr||0,pr:0,mrp:0,min:0,oc:0,open:0,stock:0,active:true,cd:now,ud:now});
- S.prod.push(p);slogAdd(p,'created',0,'Added from staff request');put('products/'+p.id,p);d.st='added';d.pc=code;patch('demand/'+d.u+'/r/'+d.id,{st:'added',pc:code},d);render()}
-function niNo(id){const d=S.demand.find(x=>x.id==id);if(!ADM||!d||d.st)return;d.st='rejected';patch('demand/'+d.u+'/r/'+d.id,{st:'rejected'},d);render()}
-function niCard(){const L=S.demand.filter(d=>d.ni).sort((a,b)=>b.id<a.id?-1:1);
- const own=!ADM&&L.length?`<div class="card"><h2>Meri item requests</h2>`+L.slice(0,8).map(d=>`<div class="row"><span>${esc(d.item)}<br><span class="muted">${inr(d.sr)} · ${esc(d.unit||'')}</span></span><span class="pill ${d.st=='added'?'G':d.st=='rejected'?'R':'Y'}">${d.st=='added'?'Add ho gaya: '+esc(d.pc||''):d.st=='rejected'?'Reject':'Pending'}</span></div>`).join('')+'</div>':'';
+let SR=[];
+const srSum=L=>L.length+' item: '+L.slice(0,3).map(l=>l.name).join(', ')+(L.length>3?' +'+(L.length-3)+' aur':'');
+function srAdd(){const E=m=>{$('er2').textContent=m},k=$('sr_k').value,nm=$('sr_n').value.trim(),q=n($('sr_q').value),mrp=n($('sr_m').value),br=$('sr_b').value.trim();
+ if(!nm)return E('Item ka naam likho.');if(!(q>0))return E('Quantity likho.');const ex=bfind(nm);
+ if(k=='add'){if(!ex)return E('Ye item list me nahi mila. "Naya item" chuno.');if(SR.some(l=>l.pid==ex.id))return E('Ye item pehle hi jud chuka hai.');SR.push({k:'add',pid:ex.id,name:ex.name,brand:br||ex.brand||'',mrp,q})}
+ else{if(ex)return E('Ye item pehle se list me hai ("'+ex.name+'"). "Purane item me stock" chuno.');if(SR.some(l=>l.name.toLowerCase()==nm.toLowerCase()))return E('Ye item pehle hi jud chuka hai.');if(!(mrp>0))return E('MRP likho.');if(!$('sr_c').value)return E('Category chuno.');SR.push({k:'new',name:nm,brand:br,mrp,q,cat:$('sr_c').value,unit:$('sr_u').value.trim()||'Piece'})}
+ render()}
+function srDel(i){SR.splice(i,1);render()}
+function srSend(){if(busy('srSend'+arguments[0]))return;if(!SR.length){$('er2').textContent='Pehle kam se kam ek item jodo.';return}
+ const o={id:'D'+Date.now(),date:today(),item:srSum(SR),req:1,qty:0,ni:2,lines:SR.map(l=>({...l})),note:($('sr_t')||{value:''}).value.trim(),by:role,who:WHO()};
+ o.u=UID;S.demand.push(o);save();put('demand/'+UID+'/r/'+o.id,o);SR=[];render()}
+function srForm(){return `<div class="card"><h2>Maal aaya / Naya item</h2><div class="muted">Naya item ya purane item me stock badhane ke liye yahan likho. Owner approve karega, tab stock, code aur hisaab khud update ho jayega.</div>
+ <datalist id="srl">${S.prod.filter(isAct).map(p=>`<option value="${esc(p.name)}">${esc(p.code||'')}</option>`).join('')}</datalist>
+ ${SR.length?'<div style="margin:8px 0">'+SR.map((l,i)=>`<div class="row"><span>${esc(l.name)}<br><span class="muted">${l.k=='new'?'NAYA':'Stock +'} · Qty ${l.q} · MRP ${inr(l.mrp)}${l.brand?' · '+esc(l.brand):''}</span></span><button class="s" style="padding:6px 12px" onclick="srDel(${i})">✕</button></div>`).join('')+'</div>':''}
+ <label for="sr_k">Kya hai?</label><select id="sr_k" class="f" onchange="document.getElementById('sr_nw').style.display=this.value=='new'?'':'none'"><option value="new">Naya item (list me nahi hai)</option><option value="add">Purane item me stock badhao</option></select>
+ <label for="sr_n">Item ka naam</label><input id="sr_n" list="srl" autocomplete="off">
+ <div class="g2"><div><label for="sr_b">Company / Brand</label><input id="sr_b" autocomplete="off"></div><div><label for="sr_m">MRP (₹)</label><input id="sr_m" type="number" inputmode="decimal" min="0"></div></div>
+ <label for="sr_q">Quantity</label><input id="sr_q" type="number" inputmode="decimal" min="0">
+ <div id="sr_nw" class="g2">${catSel('sr_c','Category (naye item ke liye)','')}<div><label for="sr_u">Unit</label><input id="sr_u" value="Piece"></div></div>
+ <div class="err" id="er2"></div><button class="s" style="width:100%;padding:12px" onclick="srAdd()">+ Is item ko list me jodo</button>
+ ${SR.length?`<label for="sr_t">Note (optional)</label><input id="sr_t" autocomplete="off"><button class="p" onclick="srSend()">Owner ko bhejo (${SR.length} item)</button>`:''}</div>`}
+function srOwn(d){const id=d.id,sl='rq_sl_'+id;
+ return `<div class="card"><b>${esc(d.date)} · ${esc(d.who||'')}</b>${d.note?'<div class="muted">'+esc(d.note)+'</div>':''}
+ ${(d.lines||[]).map((l,i)=>{const p=l.k=='add'?S.prod.find(x=>x.id==l.pid):null;return `<div style="border-top:1px solid #8884;margin-top:8px;padding-top:8px"><b>${esc(l.name)}</b> <span class="pill ${l.k=='new'?'Y':'G'}">${l.k=='new'?'NAYA · '+esc(l.cat||''):'Stock +'}</span><div class="muted">${l.brand?esc(l.brand)+' · ':''}MRP ${inr(l.mrp)}${p?' · Abhi stock '+f2(p.stock||0)+' · Purana cost '+inr2(p.pr||0)+' · Rate '+inr2(p.sr||0):''}</div>
+ <div class="g2"><div><label>Qty</label><input id="rq_q_${id}_${i}" type="number" inputmode="decimal" value="${l.q}"></div><div><label>Purchase price (₹/unit)</label><input id="rq_p_${id}_${i}" type="number" inputmode="decimal" min="0"></div></div>
+ <div class="g2"><div><label>Selling price (₹)</label><input id="rq_s_${id}_${i}" type="number" inputmode="decimal" min="0" value="${p?(p.sr||''):(l.mrp||'')}"></div>${p&&p.bt?`<div><label>Expiry date</label><input id="rq_e_${id}_${i}" type="date"></div>`:'<div></div>'}</div></div>`}).join('')}
+ <label>Supplier</label><input id="rq_sup_${id}" list="${sl}" autocomplete="off"><datalist id="${sl}">${suppliers().map(s=>`<option value="${esc(s.name)}">`).join('')}</datalist>
+ <div class="g2"><div><label>Supplier bill no. (optional)</label><input id="rq_b_${id}"></div><div><label>Abhi diya (₹)</label><input id="rq_pd_${id}" type="number" inputmode="decimal" min="0" value="0"></div></div>
+ <div class="err" id="rq_er_${id}"></div><div style="display:flex;gap:8px"><button class="p" style="margin-top:8px" onclick="srOk('${id}')">Approve</button><button class="s" style="margin-top:8px;padding:12px" onclick="srNo('${id}')">Reject</button></div></div>`}
+function srOk(id){if(busy('srOk'+id))return;const d=S.demand.find(x=>x.id==id);if(!ADM||!d||d.st)return;const E=m=>{$('rq_er_'+id).textContent=m},v=k=>$(k)?n($(k).value):0,sup0=$('rq_sup_'+id).value.trim(),bill=$('rq_b_'+id).value.trim(),paid=v('rq_pd_'+id);
+ if(!sup0)return E('Supplier ka naam likho.');const R=[];let loss=0;
+ for(let i=0;i<d.lines.length;i++){const l=d.lines[i],q=v('rq_q_'+id+'_'+i),pr=v('rq_p_'+id+'_'+i),sr=v('rq_s_'+id+'_'+i),ex=$('rq_e_'+id+'_'+i)?$('rq_e_'+id+'_'+i).value:'',p=l.k=='add'?S.prod.find(x=>x.id==l.pid):null;
+  if(l.k=='add'&&!p)return E(l.name+': item list me nahi mila.');if(!(q>0))return E(l.name+': quantity 0 se zyada ho.');if(!(pr>0))return E(l.name+': purchase price likho.');if(!(sr>0))return E(l.name+': selling price likho.');
+  if(p&&p.bt&&!ex)return E(l.name+': expiry date likho.');if(sr<pr)loss++;R.push({l,q,pr,sr,ex,p})}
+ const sub=f2(R.reduce((a,r)=>a+r.q*r.pr,0));if(paid<0||paid>sub)return E('Diya hua amount 0 se '+inr2(sub)+' ke beech ho.');
+ if(bill&&S.purch.some(u=>!u.void&&supK(u.sup)==supK(sup0)&&u.bill&&u.bill.toLowerCase()==bill.toLowerCase()))return E('Is supplier ka ye bill number pehle se darj hai.');
+ if(loss&&!confirm(loss+' item me selling price purchase price se kam hai. Phir bhi approve karein?'))return;
+ const sup=(suppliers().find(s=>s.k==supK(sup0))||{}).name||sup0,now=Date.now(),dt=new Date(),q2=x=>String(x).padStart(2,'0'),pid0='PUR-'+String(dt.getFullYear()).slice(2)+q2(dt.getMonth()+1)+q2(dt.getDate())+'-'+q2(dt.getHours())+q2(dt.getMinutes())+q2(dt.getSeconds())+Math.random().toString(36).slice(2,4).toUpperCase();
+ const items=R.map(r=>{let p=r.p;if(!p){p=normP({id:nextPid(),name:r.l.name,code:nextCode(r.l.cat),cat:r.l.cat||'',brand:r.l.brand||'',unit:r.l.unit||'Piece',pr:r.pr,mrp:r.l.mrp||0,sr:r.sr,min:0,sup,open:0,stock:0,active:true,cd:now,ud:now});S.prod.push(p);slogAdd(p,'created',0,'Created from staff request')}
+  else{if(p.sr!=r.sr){const au={at:now,who:'OWNER',what:'Sale rate '+p.name+': '+inr2(p.sr)+' → '+inr2(r.sr)+' (stock request)'};S.audit=S.audit||[];S.audit.push(au);put('audit/A'+au.at+Math.floor(Math.random()*1e3),au);p.sr=r.sr}
+   if(r.l.mrp>0&&p.mrp!=r.l.mrp)p.mrp=r.l.mrp;if(r.l.brand&&!p.brand)p.brand=r.l.brand}
+  return{pid:p.id,n:p.name,q:r.q,r:r.pr,t:f2(r.q*r.pr),...(p.bt?{ex:r.ex}:{})}});
+ const u={id:pid0,d:today(),sup,bill,items,sub,notes:'Staff request '+d.id+(d.who?' · '+d.who:''),at:now,by:'OWNER'};
+ u.items.forEach((i,idx)=>{const p=S.prod.find(x=>x.id==i.pid);rateAlert(p,i,sup,pid0);p.pr=i.r;if(!p.sup)p.sup=sup;p.ud=now;slogAdd(p,'purchase',i.q,pid0+' · '+sup+(bill?' · Bill '+bill:''),{pur:pid0,...(p.bt?{batch:pid0+'-'+(idx+1),ex:i.ex,bn:''}:{})});put('products/'+p.id,p)});
+ S.purch.push(u);put('purchases/'+pid0,u);if(paid>0)addPay(sup,pid0,paid,PMS[0],today(),'Paid at purchase');
+ d.st='done';d.pc=pid0;patch('demand/'+d.u+'/r/'+d.id,{st:'done',pc:pid0},d);render()}
+function srNo(id){const d=S.demand.find(x=>x.id==id);if(!ADM||!d||d.st)return;d.st='rejected';patch('demand/'+d.u+'/r/'+d.id,{st:'rejected'},d);render()}
+function niCard(){const L=S.demand.filter(d=>d.ni==2).sort((a,b)=>b.id<a.id?-1:1);
+ const stl=d=>d.st=='done'?['G','Approve ho gaya'+(d.pc?' · '+esc(d.pc):'')]:d.st=='rejected'?['R','Reject']:['Y','Pending'],lsum=d=>(d.lines||[]).map(l=>esc(l.name)+' ('+(l.k=='new'?'naya, ':'')+l.q+')').join(', ');
+ const own=!ADM&&L.length?`<div class="card"><h2>Meri stock requests</h2>`+L.slice(0,8).map(d=>{const s=stl(d);return `<div class="row"><span>${esc(d.date)}<br><span class="muted">${lsum(d)}</span></span><span class="pill ${s[0]}">${s[1]}</span></div>`}).join('')+'</div>':'';
  const pend=ADM?L.filter(d=>!d.st):[];
- const adm=pend.length?`<div class="card"><h2>Staff ke naye item requests (${pend.length})</h2><div class="muted">Approve karne par item auto-code ke saath product list me jud jaata hai. Cost aur opening stock baad me Stock tab me bharo.</div>`+pend.map(d=>`<div class="row"><span>${esc(d.item)}<br><span class="muted">${inr(d.sr)} · ${esc(d.unit||'')}${d.cat?' · '+esc(d.cat):''}${d.note?' · '+esc(d.note):''}<br>Code hoga: ${nextCode(d.cat)}</span></span><span><button class="p" style="padding:8px 12px" onclick="niOk('${d.id}')">Approve</button> <button class="s" style="padding:8px 12px" onclick="niNo('${d.id}')">Reject</button></span></div>`).join('')+'</div>':'';
- return adm+own}
+ return (pend.length?`<div class="card"><h2>Staff ke stock requests (${pend.length})</h2><div class="muted">Har item ka purchase price aur selling price bharo, supplier ka naam likho, phir Approve. Code, stock, cost aur supplier ka hisaab khud ho jayega.</div></div>`+pend.map(srOwn).join(''):'')+own}
 function addDem(){if(busy('addDem'+arguments[0]))return;const it=$('di').value.trim(),r=n($('dr').value);if(!it){$('er').textContent='Enter the item name.';return}if(r<1){$('er').textContent='Customer count must be at least 1.';return}
  const pm=bfind(it),o={id:'D'+Date.now(),date:today(),item:pm?pm.name:it,pid:pm?pm.id:undefined,req:r,qty:n($('dq').value),by:role,who:WHO()};o.u=UID;S.demand.push(o);save();put('demand/'+UID+'/r/'+o.id,o);render()}
 function sett(){if(av)return auditV();const f=(k,l,t='number')=>`<label for="s_${k}">${l}</label><input id="s_${k}" type="${t}" min="0" value="${S.set[k]}">`;
