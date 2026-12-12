@@ -131,7 +131,7 @@ async function connect(){const _q=new URLSearchParams(location.search).get('b');
  if(!ADM&&(typeof u.can=='function'?await u.can('data.write'):null)===false){AUTH=4;render();return}
  AUTH=1;$('who').textContent=(ADM?'Owner':'Employee')+' · '+APPV;if(window.LOCALMODE||window.FBMODE)$('who').innerHTML+=' · <a href="#" onclick="localLogout();return false">Logout</a>';
  setTimeout(()=>{if(!LIVE){const e=$('sync');if(e){e.className='pill R';e.textContent='Offline · showing saved copy'}}},10000);
- const lis=(nm,q,fn,adm)=>{FN[nm]=fn;if(adm===true&&!ADM||adm==='emp'&&ADM)return;q.onSnapshot(s=>{if(!s.metadata.fromCache&&!LIVE){LIVE=true;stat()}if(!s.metadata.fromCache)LIVEN[nm]=true;const dd=s.docs.map(d=>({...d.data(),_id:d.id}));if(FAMS.includes(nm)){FD[nm].flat=dd;famMerge(nm);return}RAW[nm]=dd;fn(dd);if(nm=='seal')schedIntegrity();if(!dirty)render()},e=>{console.error(e);const x=$('sync');if(x){x.className='pill R';x.textContent='Sync error'}})};
+ const lis=(nm,q,fn,adm)=>{FN[nm]=fn;if(adm===true&&!ADM||adm==='emp'&&ADM)return;q.onSnapshot(s=>{if(!s.metadata.fromCache&&!LIVE){LIVE=true;stat()}if(!s.metadata.fromCache)LIVEN[nm]=true;const dd=s.docs.map(d=>({...tsFix(d.data()),_id:d.id}));if(FAMS.includes(nm)){FD[nm].flat=dd;famMerge(nm);return}RAW[nm]=dd;fn(dd);if(nm=='seal')schedIntegrity();if(!dirty)render()},e=>{console.error(e);const x=$('sync');if(x){x.className='pill R';x.textContent='Sync error'}})};
  const cl=a=>a.map(({_id,...x})=>x);
  lis('closings',DB.collection('closings'),a=>{S.closings={};a.slice().sort((p,q)=>(p.at||0)-(q.at||0)).forEach(x=>{S.closings[x._id]=cl([x])[0]})},true);
  lis('products',DB.collection('products'),a=>{S.prod=cl(a).map(normP).sort((p,q)=>p.id<q.id?-1:1)},true);
@@ -144,7 +144,7 @@ async function connect(){const _q=new URLSearchParams(location.search).get('b');
  lis('purchases',DB.collection('purchases'),a=>{S.purch=cl(a)},true);
  lis('supay',DB.collection('supay'),a=>{S.spay=cl(a)},true);
  lis('roster',DB.collection('roster'),a=>{S.roster=cl(a)});
- lis('att',DB.collection('att'),a=>{S.att=cl(a)},true);
+ lis('att',DB.collection('att'),a=>{S.att=cl(a).map(attFix)},true);
  lis('leaves',DB.collection('leaves'),a=>{S.leaves=cl(a)},true);
  lis('leavedec',DB.collection('leavedec'),a=>{S.ldec=cl(a)});
  lis('emp',DB.collection('emp'),a=>{S.emp=cl(a);ensureSubs()},true);
@@ -729,17 +729,53 @@ function empDet(e){const M=empMonth(e,sym),b=band(M.score),t=today(),r=(l,v,c)=>
  <h2 style="margin-top:14px">Record salary payment</h2><div class="g2"><div><label for="y_a">Amount (₹)</label><input id="y_a" type="number" inputmode="decimal" min="0" value="${M.due>0?M.due:''}"></div><div><label for="y_m">Paid from</label><select class="f" id="y_m">${PMS.map(p=>`<option>${p}</option>`).join('')}</select></div></div><div class="err" id="er4"></div><button class="p" onclick="paySal('${e.id}')">Save payment</button>
  ${py.map(x=>`<div class="row"><span>Paid ${x.d}<br><span class="muted">${esc(x.pm)}</span></span><b>${inr(x.amt)}</b></div>`).join('')}</div>`}
 function regDev(){if(busy('regDev'+arguments[0]))return;const nm=$('rg_n').value.trim();if(!nm){$('er').textContent='Enter your name.';return}patch('devs/'+UID,{name:nm},{id:UID,uid:UID,name:nm,at:Date.now()});REG=true;render()}
-function checkIn(){if(busy('checkIn'+arguments[0]))return;const me=myEmp();if(!me)return;const t=today(),id=me.id+'_'+t;if(S.att.some(x=>x.id==id&&x.in))return;
+// ---- attendance: server time + location (observe mode) ----
+const tsFix=o=>{const r={...o};Object.keys(r).forEach(k=>{if(r[k]&&typeof r[k].toMillis=='function')r[k]=r[k].toMillis()});return r};
+const attFix=x=>{const o={...x},f=(k,s,d)=>{if(typeof o[s]=='number'&&typeof o[k]=='number'){o[d]=o[k];if(Math.abs(o[s]-o[k])<=300000)o[k]=o[s]}};f('in','ins','din');f('out','outs','dout');return o};
+function wrx(p,o,keys){const b=JSON.parse(JSON.stringify(o));['ins','outs','din','dout'].forEach(k=>{if(!keys.includes(k))delete b[k]});pend++;stat();
+ const ts=()=>window.firebase&&firebase.firestore?firebase.firestore.FieldValue.serverTimestamp():Date.now();
+ Q[p]=(Q[p]||Promise.resolve()).then(()=>{const c={...b};keys.forEach(k=>c[k]=ts());return DB.doc(p).set(c,{merge:true})}).then(()=>{delete FAIL[p]},err=>{FAIL[p]=b;(window.FERR=window.FERR||{})[p]=(err&&(err.code||err.message))||'error';console.error(p,err)}).then(()=>{pend--;stat()})}
+const SHOP=()=>{const a=n(S.set.slat),b=n(S.set.slng);return(a&&b)?{lat:a,lng:b,rad:n(S.set.srad)||100}:null};
+const hav=(a,b,c,d)=>{const t=x=>x*Math.PI/180,dl=t(c-a),dn=t(d-b),x=Math.sin(dl/2)**2+Math.cos(t(a))*Math.cos(t(c))*Math.sin(dn/2)**2;return 2*6371000*Math.asin(Math.sqrt(x))};
+function getFix(ms){ms=ms||12000;return new Promise(res=>{if(!navigator.geolocation)return res({err:'N'});let best=null,done=false,id=null,tm=null;
+ const fin=r=>{if(done)return;done=true;if(id!=null)navigator.geolocation.clearWatch(id);clearTimeout(tm);res(r)};
+ tm=setTimeout(()=>fin(best?{...best}:{err:'T'}),ms);
+ id=navigator.geolocation.watchPosition(p=>{const c={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy};if(!best||c.acc<best.acc)best=c;if(c.acc<=25)fin({...best})},e=>fin({err:e.code==1?'D':'T'}),{enableHighAccuracy:true,maximumAge:0,timeout:ms})})}
+function attVerify(fx){const sh=SHOP();if(!sh)return{s:'U'};if(fx.err)return{s:'X',w:fx.err};
+ const d=Math.round(hav(sh.lat,sh.lng,fx.lat,fx.lng)),a=Math.round(fx.acc);let s;
+ if(d<=sh.rad&&a<=100)s='V';else if(d<=sh.rad*1.5||d-a<=sh.rad)s='P';else s='X';return{s,d,a,w:s=='V'?'':(d>sh.rad?'F':'W')}}
+const vPill=v=>!v||v.s=='U'?'':v.s=='V'?'<span class="pill G">✓ Verified</span>':v.s=='P'?'<span class="pill Y">Adhoora verify</span>':'<span class="pill R">Unverified</span>';
+const vWhy=v=>!v?'':v.s=='U'?'location set nahi':v.s=='V'?'dukan se '+v.d+' m':v.w=='D'?'location ki permission nahi di':(v.w=='T'||v.w=='N')?'location nahi mil payi':'dukan se '+v.d+' m door (signal ±'+v.a+' m)';
+const attNote=(k,v)=>v.s=='U'?'✅ '+k+' ho gaya. (Dukan ki location abhi set nahi hai, isliye location check nahi hui.)':v.s=='V'?'✅ '+k+' ho gaya. Location verify: dukan se '+v.d+' m.':'⚠️ '+k+' ho gaya, par location verify nahi hui ('+vWhy(v)+'). Owner ko "unverified" dikhega. Abhi sirf record ho raha hai, rok nahi.';
+let ATTMSG='',ATTB=false;
+async function checkIn(){if(ATTB)return;const me=myEmp();if(!me)return;const t=today(),id=me.id+'_'+t;if(S.att.some(x=>x.id==id&&x.in))return;
  if(new Date().getDay()==me.wo&&!confirm('Today is your weekly off. Check in anyway?'))return;
- const a=S.att.find(x=>x.id==id)||{id,eid:me.id,d:t};a.in=Date.now();a.by=WHO();a.u=a.u||UID;if(!S.att.includes(a))S.att.push(a);put(ph('att',a),a);render()}
-function checkOut(){if(busy('checkOut'+arguments[0]))return;const me=myEmp();if(!me)return;const id=me.id+'_'+today(),a=S.att.find(x=>x.id==id);if(!a||!a.in||a.out)return;a.out=Date.now();patch(ph('att',a),{out:a.out},a);render()}
+ ATTB=true;try{let v={s:'U'};if(SHOP()){ATTMSG='📍 Location check ho raha hai… (10 second tak ruko)';render();v=attVerify(await getFix())}
+  const a=S.att.find(x=>x.id==id)||{id,eid:me.id,d:t};a.in=Date.now();a.by=WHO();a.u=a.u||UID;a.vi=v;if(!S.att.includes(a))S.att.push(a);wrx(ph('att',a),a,['ins']);ATTMSG=attNote('Check-in',v)}finally{ATTB=false;render()}}
+async function checkOut(){if(ATTB)return;const me=myEmp();if(!me)return;const id=me.id+'_'+today(),a=S.att.find(x=>x.id==id);if(!a||!a.in||a.out)return;
+ ATTB=true;try{let v={s:'U'};if(SHOP()){ATTMSG='📍 Location check ho raha hai… (10 second tak ruko)';render();v=attVerify(await getFix())}
+  a.out=Date.now();a.vo=v;wrx(ph('att',a),a,['outs']);ATTMSG=attNote('Check-out',v)}finally{ATTB=false;render()}}
+function attFlagsCard(){const from=dstr(new Date(Date.now()-6*864e5)),L=S.att.filter(a=>a.d>=from&&a.in).sort((x,y)=>(y.d+(y.in||0))>(x.d+(x.in||0))?1:-1);
+ const skew=a=>a.din&&a.ins&&Math.abs(a.ins-a.din)>120000?Math.round(Math.abs(a.ins-a.din)/60000):0;
+ const bad=a=>(a.vi&&(a.vi.s=='P'||a.vi.s=='X'))||(a.vo&&(a.vo.s=='P'||a.vo.s=='X'))||skew(a)>0;
+ const B=L.filter(bad),ok=L.filter(a=>a.vi&&a.vi.s=='V').length;if(!L.length)return '';
+ const nm=a=>(S.emp.find(e=>e.id==a.eid)||{}).name||'Staff',worst=a=>[a.vi,a.vo].filter(Boolean).reduce((x,y)=>(y.s=='X'||(y.s=='P'&&x.s!='X'))?y:x,{s:'V'}),wp=a=>{const w=worst(a);return w.s=='V'&&skew(a)?'<span class="pill Y">Time farak</span>':vPill(w)};
+ return `<div class="card"><h2>Attendance location (7 din)</h2><div class="muted">Abhi observe mode: check-in rokta nahi, sirf nishaan lagata hai. ${SHOP()?'Verified: '+ok+' · Dhyan dene wale: '+B.length:'Dukan ki location Settings me set karo.'}</div>`+B.slice(0,10).map(a=>`<div class="row"><span>${esc(nm(a))} · ${esc(a.d)}<br><span class="muted">In ${hm(a.in)}: ${esc(vWhy(a.vi)||'—')}${a.out?' · Out '+hm(a.out)+': '+esc(vWhy(a.vo)||'—'):''}${skew(a)?'<br>Time farak: '+skew(a)+' min (phone ka time ya late sync)':''}</span></span>${wp(a)}</div>`).join('')+(B.length?'':'<div class="muted">Sab entries theek hain.</div>')+'</div>'}
+function saveShopLoc(){const E=m=>{$('sl_e').textContent=m},p=$('sl_ll').value.split(/[,\s]+/).map(x=>parseFloat(x)).filter(x=>!isNaN(x)),r=n($('sl_r').value);
+ if(p.length!=2||Math.abs(p[0])>90||Math.abs(p[1])>180)return E('Latitude, Longitude sahi likho (jaise 26.123456, 80.123456).');if(r<30||r>1000)return E('Radius 30 se 1000 meter ke beech rakho.');
+ S.set.slat=Math.round(p[0]*1e6)/1e6;S.set.slng=Math.round(p[1]*1e6)/1e6;S.set.srad=Math.round(r);
+ const au={at:Date.now(),who:'OWNER',what:'Shop location set (radius '+S.set.srad+' m)'};S.audit=S.audit||[];S.audit.push(au);put('audit/A'+au.at,au);saveCfg();render()}
+async function useHere(){const E=m=>{$('sl_e').textContent=m};E('📍 Location mil rahi hai… (15 second tak)');const f=await getFix(15000);
+ if(f.err)return E(f.err=='D'?'Browser ne location ki permission nahi di. Chrome me site ko Location allow karo.':'Location nahi mil payi. Bahar khule me try karo.');
+ $('sl_ll').value=f.lat.toFixed(6)+', '+f.lng.toFixed(6);E('Mil gayi (signal ±'+Math.round(f.acc)+' m). '+(f.acc>60?'Signal kamzor hai, bahar ya khidki ke paas dobara try karo. ':'')+'Ab "Location save karo" dabao.')}
+
 function reqLeave(){if(busy('reqLeave'+arguments[0]))return;const me=myEmp(),E=m=>{$('er').textContent=m},f=$('lv_f').value,t=$('lv_t').value||f;if(!me)return;if(!f)return E('Choose the first day.');if(t<f)return E('The last day cannot be before the first day.');
  const l={id:'LV'+Date.now()+Math.random().toString(36).slice(2,4),eid:me.id,f,t,ty:$('lv_y').value,rs:$('lv_r').value.trim(),at:Date.now(),by:WHO()};l.u=UID;S.leaves.push(l);put('leaves/'+UID+'/r/'+l.id,l);render()}
 function meV(){const me=myEmp();
  if(!me)return `<div class="card"><h2>Link your login</h2>${REG?'<div class="muted">Request sent. Ask the owner to link your login to your staff profile.</div>':`<div class="muted">Your login is not linked to a staff profile yet.</div><label for="rg_n">Your name</label><input id="rg_n"><div class="err" id="er"></div><button class="p" onclick="regDev()">Send to owner</button>`}</div>`;
  const t=today(),a=S.att.find(x=>x.id==me.id+'_'+t),ym=t.slice(0,7),D=days(me,ym).filter(x=>x.d<=t&&x.st!='NA'),lv=S.leaves.filter(l=>l.eid==me.id).sort((x,y)=>x.at<y.at?1:-1).slice(0,5),pc={P:'G',H:'Y',A:'R',L:'G',U:'Y',WO:'Y',T:'Y'};
  return `<div class="card"><h2>Hello, ${esc(me.name)}</h2><div class="muted">Shift ${esc(me.ss||'')} to ${esc(me.se||'')} · weekly off ${WD[me.wo]}</div>
- <div class="row"><span>Check-in</span><b>${hm(a&&a.in)}</b></div><div class="row"><span>Check-out</span><b>${hm(a&&a.out)}</b></div>
+ ${ATTMSG?`<div class="act ${ATTMSG[0]=='⚠'?'Y':ATTMSG[0]=='📍'?'Y':'G'}" style="margin:8px 0">${esc(ATTMSG)}</div>`:''}<div class="row"><span>Check-in</span><span><b>${hm(a&&a.in)}</b> ${a&&a.vi?vPill(a.vi):''}</span></div><div class="row"><span>Check-out</span><span><b>${hm(a&&a.out)}</b> ${a&&a.vo?vPill(a.vo):''}</span></div>
  ${!(a&&a.in)?'<button class="p" onclick="checkIn()">Check in</button>':!a.out?'<button class="p" onclick="checkOut()">Check out</button>':'<div class="muted" style="margin-top:8px">Done for today.</div>'}</div>
  <div class="card"><h2>Request leave</h2><div class="g2"><div><label for="lv_f">From</label><input id="lv_f" type="date" min="${t}"></div><div><label for="lv_t">To</label><input id="lv_t" type="date" min="${t}"></div></div><label for="lv_y">Type</label><select class="f" id="lv_y"><option value="paid">Paid leave</option><option value="unpaid">Unpaid leave</option></select><label for="lv_r">Reason</label><input id="lv_r"><div class="err" id="er"></div><button class="p" onclick="reqLeave()">Send request</button>
  ${lv.map(l=>{const d=decOf(l);return `<div class="row"><span>${l.f} to ${l.t}</span><span class="pill ${d?d.s=='ok'?'G':'R':'Y'}">${d?d.s=='ok'?'Approved':'Rejected':'Pending'}</span></div>`}).join('')}</div>
@@ -873,7 +909,7 @@ function actionCard(acts,c,r){const R=acts.filter(a=>a[0]=='R'),Y=acts.filter(a=
 // ---- security: per-employee data, private settings, integrity seals, self-test ----
 const FAMS=['closings','demand','bills','salelog','att','leaves'],FD={},FN={},LIVEN={},FSUB={};FAMS.forEach(k=>{FD[k]={flat:[],u:{}}});
 let SEAL={},ITMR=null,INTEG=[],RESEAL=false,HAVEPRIV=false,LEGACY=false,CFGP=false,MIGD=false,STRUN=false;
-const PUBK=['catl','name','xr','payT','xT','close','open','waMin','grace','dem1','dem2'];
+const PUBK=['slat','slng','srad','catl','name','xr','payT','xT','close','open','waMin','grace','dem1','dem2'];
 const OWNC=['money','products','stocklog','purchases','supay','emp','compl','salpay','saladj','ralert','audit','cfg','seal'],ROC=['catalog','roster','leavedec','meta'],SELFC=[...FAMS,'devs','selftest'];
 const rid=x=>x._u?x._u+'/r/'+x._id:x._id;
 const ph=(c,d)=>d.u?c+'/'+d.u+'/r/'+(c=='closings'?d.d:d.id):c+'/'+d.id;
@@ -887,7 +923,7 @@ const SANE={bills:x=>isS(x.no)&&isS(x.id)&&isS(x.d)&&isN(x.at)&&isN(x.total)&&Ar
 function famMerge(nm){const all=[...FD[nm].flat,...[].concat(...Object.values(FD[nm].u))],good=all.filter(x=>{try{return x&&SANE[nm](x)}catch(e){return false}});RAW[nm]=all;FN[nm](good.map(({_u,...x})=>x));if(!dirty)render()}
 function famSub(uid){if(!DB||!uid||FSUB[uid])return;FSUB[uid]=1;
  FAMS.forEach(nm=>{DB.collection(nm+'/'+uid+'/r').onSnapshot(s=>{if(!s.metadata.fromCache){LIVEN[nm+'@'+uid]=true;if(!LIVE){LIVE=true;stat()}}
-  FD[nm].u[uid]=s.docs.map(d=>({...d.data(),_id:d.id,_u:uid}));famMerge(nm);if(ADM)schedIntegrity()},e=>console.error(e))})}
+  FD[nm].u[uid]=s.docs.map(d=>({...tsFix(d.data()),_id:d.id,_u:uid}));famMerge(nm);if(ADM)schedIntegrity()},e=>console.error(e))})}
 function ensureSubs(){if(!DB||!UID)return;famSub(UID);if(ADM){S.emp.forEach(e=>famSub(e.uid));S.devs.forEach(d=>famSub(d.uid))}}
 function saveCfg(){const pub={},pri={};Object.keys(S.set).forEach(k=>{(PUBK.includes(k)?pub:pri)[k]=S.set[k]});put('meta/settings',{set:pub});put('cfg/private',{set:pri,cats:S.cats})}
 function seedCanaries(){OWNC.forEach(k=>wr(k+'/_c/x/1',{c:1}));SELFC.forEach(k=>wr(k+'/_c/r/1',{c:1}));ROC.forEach(k=>wr(k+'/_c/x/1',{c:1}));wr('meta/canaries',{v:1,at:Date.now()})}
@@ -905,7 +941,7 @@ async function selfTest(){if(ADM||!DB||STRUN||window.LOCALMODE)return;STRUN=true
  for(const k of ROC){if(await probe(k+'/_c/x/p_'+UID,true))fails.push(k+': write allowed')}
  try{await DB.doc('selftest/'+UID).set({at:Date.now(),ok:fails.length===0,fails,canary,uid:UID,n:OWNC.length+SELFC.length+ROC.length})}catch(e){}
  STRUN=false}
-const SEALX={demand:['st','pc'],bills:['sent','void','pok'],att:['in','out','m','mt']};
+const SEALX={demand:['st','pc'],bills:['sent','void','pok'],att:['in','out','m','mt','ins','outs','vi','vo','din','dout']};
 const IL={closings:'Closing report',bills:'Bill',salelog:'Stock sale entry',demand:'Demand entry',att:'Attendance',leaves:'Leave request'};
 const fnv=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return(h>>>0).toString(16)};
 const rk=x=>rid(x).replace(/\//g,'|');
@@ -967,7 +1003,7 @@ function dash(){const t=today(),c=S.closings[t],acts=[];let h='';
  if(!c){const [hh,mm]=S.set.close.split(':');const late=new Date().getHours()*60+new Date().getMinutes()>+hh*60+ +mm;
   acts.push([late?'R':'Y',late?'Missing daily closing report':'Daily closing not submitted yet'])}
  let r;if(c){r=calc(c);if(r.pst!='G')acts.push([r.pst,'Check payment mismatch '+inr(r.pd)]);if(r.xst!='G')acts.push([r.xst,'Xerox variance '+inr(r.xd)]);if(c.prob)acts.push(['Y','Problem reported: '+c.prob]);const dw=drawer(t);if(dw&&dw.v!=0)acts.push([Math.abs(dw.v)>n(S.set.cashT)?'R':'Y','Cash drawer variance '+inr(dw.v)])}
- const so=supOut();if(so>0)acts.push(['Y','Supplier outstanding '+inr(so)]);if(udOut()>0)acts.push(['Y','Udhaar outstanding '+inr(udOut())]);{const nm=S.prod.filter(p=>isAct(p)&&!(p.mrp>0)).length;if(nm)acts.push(['Y',nm+' product me MRP nahi hai. Unpar bill me bachat nahi dikhegi. Stock tab me MRP bharo']);}{const f7=dstr(new Date(Date.now()-6*864e5)),u7=unlinkedAmt(f7),b7=billedFrom(f7);if(u7>=200&&u7>b7*0.25)acts.push(['Y','Pichhle 7 din me '+inr(u7)+' ('+Math.round(u7*100/b7)+'%) ki bikri bina item chune hui. Us se stock kam nahi hua']);}{const pn=pendN();if(pn)acts.push(['R',pn+' stock/item request staff se pending hai. Demand tab me approve karo']);}(S.fb||[]).filter(f=>f.rating<=2&&Date.now()-f.at<3*864e5).forEach(f=>acts.push(['Y','Low rating '+f.rating+'★ on bill '+f.no+(f.comment?': '+f.comment.slice(0,60):'')]));
+ const so=supOut();if(so>0)acts.push(['Y','Supplier outstanding '+inr(so)]);if(udOut()>0)acts.push(['Y','Udhaar outstanding '+inr(udOut())]);{const y=dstr(new Date(Date.now()-864e5)),nb=S.att.filter(a=>a.d>=y&&((a.vi&&(a.vi.s=='X'||a.vi.s=='P'))||(a.vo&&(a.vo.s=='X'||a.vo.s=='P')))).length;if(nb)acts.push(['Y',nb+' attendance entry ki location verify nahi hui (kal-aaj). Dashboard me dekho']);}{const nm=S.prod.filter(p=>isAct(p)&&!(p.mrp>0)).length;if(nm)acts.push(['Y',nm+' product me MRP nahi hai. Unpar bill me bachat nahi dikhegi. Stock tab me MRP bharo']);}{const f7=dstr(new Date(Date.now()-6*864e5)),u7=unlinkedAmt(f7),b7=billedFrom(f7);if(u7>=200&&u7>b7*0.25)acts.push(['Y','Pichhle 7 din me '+inr(u7)+' ('+Math.round(u7*100/b7)+'%) ki bikri bina item chune hui. Us se stock kam nahi hua']);}{const pn=pendN();if(pn)acts.push(['R',pn+' stock/item request staff se pending hai. Demand tab me approve karo']);}(S.fb||[]).filter(f=>f.rating<=2&&Date.now()-f.at<3*864e5).forEach(f=>acts.push(['Y','Low rating '+f.rating+'★ on bill '+f.no+(f.comment?': '+f.comment.slice(0,60):'')]));
  expAl().forEach(a=>acts.push(a));staffAl().forEach(a=>acts.push(a));bkAl().forEach(a=>acts.push(a));secAl().forEach(a=>acts.push(a));opsAl().forEach(a=>acts.push(a));const hv=highVar();if(hv)acts.push(['R','High stock variance in '+hv+' product(s) — see Stock reconciliation']);
  const pw=pendingWA();if(pw)acts.push(['Y',pw+' bill(s) not sent on WhatsApp yet']);
  lowP.sort((a,b)=>(b.fast?1:0)-(a.fast?1:0)).forEach(p=>acts.push([p.fast?'R':stockSt(p),(p.stock<=0?'Out of stock: ':p.fast?'Fast-moving, low stock: ':'Low stock: ')+p.name]));
@@ -980,7 +1016,7 @@ function dash(){const t=today(),c=S.closings[t],acts=[];let h='';
  <div class="row"><span>Sales vs payments difference</span><span class="pill ${r.pst}">${inr(r.pd)}</span></div></div>
  <div class="card"><h2>Xerox</h2><div class="row"><span>Copies</span><b>${r.copies}</b></div><div class="row"><span>Expected</span><b>${inr(r.exp)}</b></div><div class="row"><span>Reported</span><b>${inr(c.xa)}</b></div>
  <div class="row"><span>Difference</span><span class="pill ${r.xst}">${inr(r.xd)} ${r.xst=='G'?'Match':'Mismatch'}</span></div></div>`;
- h+=actCard();h+=drawCard();h+=udCard();h+=fbCard();h+=moneyCard(c?r.total:0);
+ h+=actCard();h+=drawCard();h+=udCard();h+=fbCard();h+=attFlagsCard();h+=moneyCard(c?r.total:0);
  const cnt={R:0,Y:0,G:0};S.prod.filter(p=>p.active!==false).forEach(p=>cnt[stockSt(p)]++);
  h+=`<div class="card"><h2>Stock</h2><div class="row"><span>Out of stock</span><span class="pill R">${cnt.R}</span></div><div class="row"><span>Low stock</span><span class="pill Y">${cnt.Y}</span></div><div class="row"><span>Normal</span><span class="pill G">${cnt.G}</span></div></div>`;
  const days=Object.keys(S.closings).sort().slice(-7);
@@ -1011,7 +1047,7 @@ function submitClose(){if(busy('submitClose'+arguments[0]))return;const c=readC(
 function dem(){const a30=demandAgg(30),a7=demandAgg(7);
  let h=niCard()+srForm()+`<div class="card"><h2>Log customer demand</h2><label for="di">Item requested (pick a product or type any item)</label><input id="di" list="bl" autocomplete="off"><datalist id="bl">${S.prod.filter(isAct).map(p=>`<option value="${esc(p.name)}">${esc(p.code||'')}</option>`).join('')}</datalist><div class="g2"><div><label for="dr">Customers asked</label><input id="dr" type="number" min="1" value="1"></div><div><label for="dq">Approx quantity</label><input id="dq" type="number" min="0"></div></div><div class="err" id="er"></div><button class="p" onclick="addDem()">Save request</button></div>`;
  h+=`<div class="card"><h2>Requests, last 30 days</h2>`+(a30.length?a30.map(d=>{const s=d.req>=S.set.dem2?'R':d.req>=S.set.dem1?'Y':'G';const w=a7.find(x=>x.item.toLowerCase()==d.item.toLowerCase());return `<div class="row"><span>${esc(d.item)}<br><span class="muted">7 days: ${w?w.req:0}</span></span><span class="pill ${s}">${d.req}${s=='R'?' High demand':s=='Y'?' Consider stocking':''}</span></div>`}).join(''):'<div class="muted">No requests logged yet.</div>')+'</div>';return h}
-const APPV='v19';
+const APPV='v20';
 let SRMSG='';
 const srLines=d=>d.ni==2?(d.lines||[]):[{k:'new',name:d.item,brand:'',mrp:d.sr||0,q:1,cat:d.cat||'',unit:d.unit||'Piece'}];
 const pendN=()=>S.demand.filter(d=>d.ni>=1&&!d.st).length;
@@ -1075,6 +1111,7 @@ function addDem(){if(busy('addDem'+arguments[0]))return;const it=$('di').value.t
  const pm=bfind(it),o={id:'D'+Date.now(),date:today(),item:pm?pm.name:it,pid:pm?pm.id:undefined,req:r,qty:n($('dq').value),by:role,who:WHO()};o.u=UID;S.demand.push(o);save();put('demand/'+UID+'/r/'+o.id,o);render()}
 function sett(){if(av)return auditV();const f=(k,l,t='number')=>`<label for="s_${k}">${l}</label><input id="s_${k}" type="${t}" min="0" value="${S.set[k]}">`;
  return `<div class="card"><h2>Settings</h2>${f('name','Shop name','text')}${f('xr','Xerox rate per copy (₹)')}${f('payT','Payment mismatch red above (₹)')}${f('xT','Xerox mismatch red above (₹)')}${f('dem1','Demand: consider stocking at (30 days)')}${f('dem2','Demand: high priority at (30 days)')}${f('waMin','WhatsApp bill minimum (₹)')}${f('cash0','Opening cash in drawer, first day (₹)')}${f('cashT','Cash variance red above (₹)')}${f('v1','Stock variance medium from (₹)')}${f('v2','Stock variance high from (₹)')}${f('expD','Expiry alert days (batch-tracked items)')}${f('open','Shop opening time','time')}${f('close','Closing time','time')}${f('grace','Late / early grace (minutes)')}${f('lateN','Late marks per half-day deduction (0 = off)')}${f('demT','Demand entries expected per present day')}${f('inc1','Incentive 100% at control score from')}${f('inc2','Incentive 60% at control score from')}${f('inc3','Incentive 30% at control score from')}${f('prT','Purchase-rate rise alert from (%)')}${f('spT','Unusual sale-price change from (%)')}${f('slowD','Slow stock after (days without sale)')}${f('deadD','Dead stock after (days without sale)')}<label for="s_catl">Product categories (comma se alag). Item code ka prefix badalna ho to Naam:PRE likho, jaise Stationery:STA, Pen:PEN</label><textarea id="s_catl" style="width:100%;box-sizing:border-box;min-height:70px">${esc(((S.set.catl&&S.set.catl.length)?S.set.catl:PC).join(', '))}</textarea><div class="err" id="er"></div><button class="p" onclick="saveSet()">Save settings</button></div>
+ <div class="card"><h2>Dukan ki location (attendance)</h2><div class="muted">${SHOP()?'Set hai: '+SHOP().lat+', '+SHOP().lng+' · radius '+SHOP().rad+' m':'Abhi set nahi hai. Google Maps me dukan par long-press karke numbers copy karo.'}</div><label for="sl_ll">Latitude, Longitude</label><input id="sl_ll" placeholder="26.123456, 80.123456" value="${SHOP()?SHOP().lat+', '+SHOP().lng:''}"><label for="sl_r">Radius (meter)</label><input id="sl_r" type="number" inputmode="numeric" value="${SHOP()?SHOP().rad:100}"><div class="err" id="sl_e"></div><button class="p" onclick="saveShopLoc()">Location save karo</button><button class="s" style="width:100%;margin-top:8px;padding:12px" onclick="useHere()">Meri abhi ki location use karo (sirf jab dukan par ho)</button><div class="muted" style="margin-top:8px">Abhi observe mode hai: check-in rokta nahi, sirf Verified / Unverified ka nishaan lagata hai.</div></div>
  ${secCard()}${bkCard()}${syncCard()}<div class="card"><h2>Audit log</h2>${(S.audit||[]).slice(-8).reverse().map(a=>`<div class="row"><span>${esc(a.what)}</span><span class="muted">${new Date(a.at).toLocaleString()}</span></div>`).join('')||'<div class="muted">No actions logged yet.</div>'}</div>`}
 function saveSet(){if(busy('saveSet'+arguments[0]))return;const s=S.set;['name','close','open'].forEach(k=>s[k]=$('s_'+k).value);['xr','payT','xT','dem1','dem2','waMin','cash0','cashT','v1','v2','expD','grace','lateN','demT','inc1','inc2','inc3','prT','spT','slowD','deadD'].forEach(k=>s[k]=n($('s_'+k).value));
  {const seen={};s.catl=$('s_catl').value.split(',').map(x=>x.trim()).filter(x=>{const k=x.split(':')[0].trim().toLowerCase();if(!k||seen[k])return false;seen[k]=1;return true})}
