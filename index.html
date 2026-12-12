@@ -206,8 +206,8 @@ function money(){if(prf)return profitV();const t=today(),m=t.slice(0,7);let[y,mo
  if(isE)h+=`<label for="m_t">Expense type</label><select class="f" id="m_t" onchange="$('stk').style.display=this.value=='stock'?'block':'none'">${Object.keys(MT).map(k=>`<option value="${k}" ${k==mm.t?'selected':''}>${MT[k]}</option>`).join('')}</select>
  <label for="m_c">Category (pick or type a new one)</label><input id="m_c" list="cl"><label for="m_ds">Item / description</label><input id="m_ds">
  <div class="g2"><div><label for="m_v">Vendor / shop</label><input id="m_v"></div><div><label for="m_q">Quantity</label><input id="m_q" type="number" min="0" value="1"></div></div>
- <div class="g2"><div><label for="m_p">Paid from</label><select class="f" id="m_p">${PF.map(p=>`<option>${p}</option>`).join('')}</select></div><div><label for="m_b">Bill / invoice no.</label><input id="m_b"></div></div>${stk}${ph}`;
- if(!isE)h+=`<label for="m_p">${mm.k=='cap'?'Received as':'Taken from'}</label><select class="f" id="m_p">${['Cash','UPI','Bank'].map(p=>`<option>${p}</option>`).join('')}</select>`;
+ <div class="g2"><div><label for="m_p">Paid from (Cash = dukan ke galle ka paisa)</label><select class="f" id="m_p">${payOpts(PF)}</select></div><div><label for="m_b">Bill / invoice no.</label><input id="m_b"></div></div>${stk}${ph}`;
+ if(!isE)h+=`<label for="m_p">${mm.k=='cap'?'Received as':'Taken from'} (Cash = dukan ka galla)</label><select class="f" id="m_p">${payOpts(['Cash','UPI','Bank'])}</select>`;
  h+=`<label for="m_n">Notes</label><input id="m_n"><div class="err" id="er"></div><button class="p" onclick="addMoney()">Save entry</button></div>`;
  h+=`<div class="card"><h2>Running expenses · ${m}</h2>`+Object.keys(MT).map(k=>[k,tot(ofT(k,m))]).filter(x=>x[1]>0).map(x=>`<div class="row"><span>${MT[x[0]]}${x[0]=='setup'||x[0]=='stock'?' <span class="muted">(not in running total)</span>':''}</span><b>${inr(x[1])}</b></div>`).join('')+`<div class="row"><span><b>Total running</b></span><b>${inr(a)}</b></div>${cmp}</div>`;
  const g={};ofT('setup').forEach(e=>{const k=e.cat||e.desc;g[k]=(g[k]||0)+e.amt});
@@ -223,12 +223,14 @@ async function addMoney(){if(busy('addMoney'+arguments[0]))return;const g=id=>$(
  const e={id:'M'+Date.now(),k:mm.k,d:g('m_d')||today(),amt:a,notes:g('m_n'),by:'OWNER'};
  if(mm.k=='exp'){e.t=$('m_t').value;e.cat=g('m_c');e.desc=g('m_ds');e.vendor=g('m_v');e.pf=$('m_p').value;e.bill=g('m_b');e.q=n($('m_q').value)||1;
   if(!e.cat&&!e.desc){$('er').textContent='Enter a category or item.';return}
+  if(!cashGuard(a,e.pf,m=>{$('er').textContent=m}))return;
   if(e.cat&&!CATS.includes(e.cat)&&!S.cats.includes(e.cat)){S.cats.push(e.cat);saveCfg()}
   const pid=e.t=='stock'?$('m_pid').value:'';
   if(pid){let p=S.prod.find(x=>x.id==pid);
    if(pid=='new'){p=normP({id:nextPid(),name:e.desc||e.cat,cat:e.cat,stock:0,open:0,min:n($('m_mn').value),sup:e.vendor||'',cd:Date.now(),ud:Date.now()});S.prod.push(p);slogAdd(p,'created',0,'Created from a purchase entry')}
    if(p){p.ud=Date.now();if(e.q>0)p.pr=Math.round(e.amt/e.q*100)/100;if(!p.sup&&e.vendor)p.sup=e.vendor;e.pid=p.id;slogAdd(p,'purchase',e.q,'Purchase '+inr(e.amt)+(e.vendor?' from '+e.vendor:''));put('products/'+p.id,p)}}}
  if(mm.k!='exp')e.pf=$('m_p').value;
+ if(mm.k=='wd'&&!cashGuard(a,e.pf,m=>{$('er').textContent=m}))return;
  const f=$('m_ph')&&$('m_ph').files[0];if(f)LK.addMoney=Date.now()+20000;
  if(f){try{const A=await claude.use('assets');if(A){const r=await A.upload(await compress(f));e.photo=r.id}else alert('Photo upload is not available here. Saving without photo.')}catch(x){alert('Photo upload failed. Saving without photo.')}}
  S.money.push(e);S.audit=S.audit||[];const au={at:Date.now(),who:'OWNER',what:'Money entry added '+inr(a),date:e.d};S.audit.push(au);
@@ -511,7 +513,7 @@ function puForm(){const sups=uniq([...S.purch.map(u=>u.sup),...S.prod.map(p=>p.s
  <label for="pu_s">Supplier</label><input id="pu_s" list="psl" autocomplete="off">
  <div class="g2"><div><label for="pu_b">Supplier bill no.</label><input id="pu_b"></div><div><label for="pu_d">Purchase date</label><input id="pu_d" type="date" value="${today()}"></div></div>
  <div class="muted" style="margin-top:10px">Product · Qty · Purchase rate (₹)</div><div id="plines">${puRow()}${puRow()}</div><button class="s" type="button" onclick="$('plines').insertAdjacentHTML('beforeend',puRow())">+ Add item</button>
- <div class="g2"><div><label for="pu_p">Paid now (₹)</label><input id="pu_p" type="number" inputmode="decimal" min="0" value="0"></div><div><label for="pu_m">Payment method</label><select class="f" id="pu_m">${PMS.map(p=>`<option>${p}</option>`).join('')}</select></div></div>
+ <div class="g2"><div><label for="pu_p">Paid now (₹)</label><input id="pu_p" type="number" inputmode="decimal" min="0" value="0"></div><div><label for="pu_m">Payment method</label><select class="f" id="pu_m">${payOpts(PMS)}</select></div></div>
  <label for="pu_n">Notes</label><input id="pu_n"><div class="calc" id="pu_t"></div><div class="err" id="er"></div><button class="p" onclick="savePu()">Save purchase</button></div>`}
 function readPu(){const items=[...document.querySelectorAll('#plines .prow')].map(r=>({pid:r.dataset.pid||undefined,n:r.querySelector('.pi').value.trim(),q:n(r.querySelector('.pq').value),r:n(r.querySelector('.pr').value),bn:(r.querySelector('.pbn')||{}).value||undefined,ex:(r.querySelector('.pex')||{}).value||undefined})).filter(i=>i.n&&i.q>0&&i.r>0).map(i=>({...i,t:f2(i.q*i.r)}));return{items,sub:f2(items.reduce((a,i)=>a+i.t,0))}}
 function pulive(){[...document.querySelectorAll('#plines .prow')].forEach(r=>{const t=f2(n(r.querySelector('.pq').value)*n(r.querySelector('.pr').value));r.querySelector('.ph').textContent=[r.dataset.info,t>0?'Line total '+inr2(t):''].filter(Boolean).join(' · ')});
@@ -526,7 +528,7 @@ function addPay(sup,pur,amt,pm,d,note){const c=suppliers().find(s=>s.k==supK(sup
 function savePu(){if(busy('savePu'+arguments[0]))return;const E=m=>{$('er').textContent=m},sup0=$('pu_s').value.trim(),bill=$('pu_b').value.trim(),d=$('pu_d').value||today(),L=readPu(),paid=n($('pu_p').value);
  if(!sup0)return E('Enter the supplier.');
  if(!L.items.length)return E('Add at least one item with quantity and rate.');
- if(paid<0||paid>L.sub)return E('Paid amount must be between 0 and the subtotal ('+inr2(L.sub)+').');
+ if(paid<0||paid>L.sub)return E('Paid amount must be between 0 and the subtotal ('+inr2(L.sub)+').');if(paid>0&&!cashGuard(paid,$('pu_m').value,E))return;
  if(bill&&S.purch.some(u=>!u.void&&supK(u.sup)==supK(sup0)&&u.bill&&u.bill.toLowerCase()==bill.toLowerCase()))return E('This supplier bill number is already recorded.');
  const nb=L.items.filter(i=>{const p=S.prod.find(x=>x.id==i.pid);return p&&p.bt&&!i.ex});if(nb.length)return E('Enter the expiry date for: '+nb.map(i=>i.n).join(', '));
  const nw=L.items.filter(i=>!i.pid);if(nw.length&&!confirm('Not in inventory, will be created as new products: '+nw.map(i=>i.n).join(', ')+'. Continue?'))return;
@@ -543,11 +545,11 @@ function puDet(u){const pays=S.spay.filter(y=>y.pur==u.id).sort((a,b)=>a.at-b.at
  ${r('Supplier',`<span style="text-decoration:underline;cursor:pointer" data-k="${esc(supK(u.sup))}" onclick="openLed(this.dataset.k)">${esc(u.sup)}</span>`)}${r('Supplier bill no.',esc(u.bill||'–'))}${r('Purchase date',u.d)}${r('Recorded',fdt(u.at))}${u.void?'':r('Payment status',`<span class="pill ${SC[st]}">${st}</span>`)}${u.notes?r('Notes',esc(u.notes)):''}</div>
  <div class="card"><h2>Items</h2><div style="overflow-x:auto"><table class="tb"><tr><th>Product</th><th>Qty</th><th>Rate</th><th>Total</th></tr>${u.items.map(i=>`<tr><td>${esc(i.n)}</td><td>${f2(i.q)}</td><td>${inr2(i.r)}</td><td>${inr2(i.t)}</td></tr>`).join('')}</table></div>
  <div class="row" style="margin-top:8px"><span>Subtotal</span><b>${inr2(u.sub)}</b></div><div class="row"><span>Paid</span><b>${inr2(payOf(u))}</b></div><div class="row"><span>Outstanding</span><b>${inr2(out)}</b></div></div>`
- +(u.void||out<=0?'':`<div class="card"><h2>Record payment</h2><div class="g2"><div><label for="pp_a">Amount (₹)</label><input id="pp_a" type="number" inputmode="decimal" min="0" value="${out}"></div><div><label for="pp_d">Date</label><input id="pp_d" type="date" value="${today()}"></div></div><label for="pp_m">Method</label><select class="f" id="pp_m">${PMS.map(p=>`<option>${p}</option>`).join('')}</select><label for="pp_n">Note (optional)</label><input id="pp_n"><div class="err" id="er"></div><button class="p" onclick="payPu('${u.id}')">Save payment</button></div>`)
+ +(u.void||out<=0?'':`<div class="card"><h2>Record payment</h2><div class="g2"><div><label for="pp_a">Amount (₹)</label><input id="pp_a" type="number" inputmode="decimal" min="0" value="${out}"></div><div><label for="pp_d">Date</label><input id="pp_d" type="date" value="${today()}"></div></div><label for="pp_m">Method</label><select class="f" id="pp_m">${payOpts(PMS)}</select><label for="pp_n">Note (optional)</label><input id="pp_n"><div class="err" id="er"></div><button class="p" onclick="payPu('${u.id}')">Save payment</button></div>`)
  +`<div class="card"><h2>Payments (${pays.length})</h2>`+(pays.length?pays.map(y=>`<div class="row"><span>${y.d} · ${esc(y.pm)}<br><span class="muted">${esc(y.note||'')}</span></span><b>${inr2(y.amt)}</b></div>`).join(''):'<div class="muted">No payments yet.</div>')+'</div>'
  +(u.void?'':`<button class="s" style="width:100%;padding:12px" onclick="voidPu('${u.id}')">Void this purchase</button>`)}
 function payPu(id){if(busy('payPu'+arguments[0]))return;const u=S.purch.find(x=>x.id==id),a=n($('pp_a').value),E=m=>{$('er').textContent=m};if(!u)return;
- if(a<=0)return E('Enter an amount above 0.');if(a>outOf(u))return E('Amount is more than the outstanding '+inr2(outOf(u))+'.');
+ if(a<=0)return E('Enter an amount above 0.');if(a>outOf(u))return E('Amount is more than the outstanding '+inr2(outOf(u))+'.');if(!cashGuard(a,$('pp_m').value,E))return;
  addPay(u.sup,id,a,$('pp_m').value,$('pp_d').value||today(),$('pp_n').value.trim());save();render()}
 function voidPu(id){if(busy('voidPu'+arguments[0]))return;const u=S.purch.find(x=>x.id==id);if(!u||u.void)return;
  if(!confirm('Void '+id+'? Stock added by it will be removed and payments recorded against it will be ignored.'))return;
@@ -557,11 +559,11 @@ function puPay(){const sp=suppliers(),cur=sp.find(s=>s.k==pu.sup);
  return `<div class="card"><button class="s" onclick="pu={v:'home'};render()">← Back</button><h2 style="margin-top:12px">Supplier payment</h2><datalist id="psl2">${sp.map(s=>`<option value="${esc(s.name)}">${inr2(s.out)} due</option>`).join('')}</datalist>
  <label for="sp_s">Supplier</label><input id="sp_s" list="psl2" autocomplete="off" value="${esc(cur?cur.name:'')}" oninput="sphint()"><div class="muted" id="sp_h">${cur?'Outstanding: '+inr2(cur.out):''}</div>
  <div class="g2"><div><label for="sp_a">Amount (₹)</label><input id="sp_a" type="number" inputmode="decimal" min="0" value="${cur&&cur.out>0?cur.out:''}"></div><div><label for="sp_d">Date</label><input id="sp_d" type="date" value="${today()}"></div></div>
- <label for="sp_m">Method</label><select class="f" id="sp_m">${PMS.map(p=>`<option>${p}</option>`).join('')}</select><label for="sp_n">Note (optional)</label><input id="sp_n">
+ <label for="sp_m">Method</label><select class="f" id="sp_m">${payOpts(PMS)}</select><label for="sp_n">Note (optional)</label><input id="sp_n">
  <div class="muted" style="margin-top:8px">The payment goes to this supplier's oldest unpaid purchases first. Any extra is kept as an advance.</div><div class="err" id="er"></div><button class="p" onclick="paySup()">Save payment</button></div>`}
 function sphint(){const s=suppliers().find(x=>x.k==supK($('sp_s').value));$('sp_h').textContent=s?'Outstanding: '+inr2(s.out):''}
 function paySup(){if(busy('paySup'+arguments[0]))return;const E=m=>{$('er').textContent=m},sup=$('sp_s').value.trim(),a=n($('sp_a').value);
- if(!sup)return E('Enter the supplier.');if(a<=0)return E('Enter an amount above 0.');
+ if(!sup)return E('Enter the supplier.');if(a<=0)return E('Enter an amount above 0.');if(!cashGuard(a,$('sp_m').value,E))return;
  let rem=a;const pm=$('sp_m').value,d=$('sp_d').value||today(),nt=$('sp_n').value.trim();
  S.purch.filter(u=>!u.void&&supK(u.sup)==supK(sup)&&outOf(u)>0).sort((x,y)=>x.d<y.d?-1:x.d>y.d?1:x.at-y.at).forEach(u=>{const t=Math.min(rem,outOf(u));if(t>0){addPay(u.sup,u.id,t,pm,d,nt);rem=f2(rem-t)}});
  if(rem>0)addPay(sup,'',rem,pm,d,nt?nt+' (advance)':'Advance');
@@ -577,6 +579,18 @@ function puLed(){const k=pu.sup,s=suppliers().find(x=>x.k==k);if(!s){pu={v:'home
 const p2=x=>String(x).padStart(2,'0');
 const dstr=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());
 let prf=false,prp='month';
+// ---- cash guard: warn when a "Cash" payment is more than the cash the drawer should hold ----
+const PL={'Cash':'Cash (dukan ke galle se)','Personal Money':'Personal Money (apni jeb se)','UPI':'UPI (dukan ka)','Bank':'Bank','Business Account':'Business Account (dukan ka khata)','Credit':'Credit (udhaar, baad me dena)'};
+const payOpts=L=>L.map(p=>`<option value="${p}">${PL[p]||p}</option>`).join('');
+function cashNow(){const ds=Object.keys(S.closings).filter(x=>S.closings[x].ctd!=null).sort(),pd=ds.length?ds[ds.length-1]:null,open=pd?S.closings[pd].ctd:n(S.set.cash0),inR=x=>!pd||x>pd,cash=e=>(e.pf||'Cash')=='Cash';
+ let sales=0;Object.keys(S.closings).forEach(x=>{if(inR(x))sales+=n(S.closings[x].cash)});
+ const t=today();if(!S.closings[t])sales+=S.bills.filter(b=>b.d==t&&!b.void&&b.pay=='Cash').reduce((a,b)=>a+b.total,0);
+ const cin=tot(S.money.filter(e=>e.k=='cap'&&cash(e)&&inR(e.d))),wd=tot(S.money.filter(e=>e.k=='wd'&&cash(e)&&inR(e.d))),ex=tot(S.money.filter(e=>e.k=='exp'&&e.pf=='Cash'&&inR(e.d))),sp=livePay().filter(y=>y.pm=='Cash'&&inR(y.d)).reduce((a,y)=>a+y.amt,0);
+ return f2(open+sales+cin-wd-ex-sp)}
+let CGK='';
+function cashGuard(a,mode,E){if(mode!=='Cash')return true;const c=cashNow();if(a<=c+0.005){CGK='';return true}
+ const key=mode+'|'+a;if(CGK===key)return true;CGK=key;
+ E('⚠️ App ke hisaab se galle me abhi sirf '+inr(Math.max(0,Math.round(c)))+' cash hona chahiye, aur aap '+inr(a)+' "Cash (galle se)" de rahe ho. Agar ye apni jeb se diya hai to mode me "Personal Money" chuno. Sach me galle se diya hai to dobara Save dabao.');return false}
 function drawer(d){const c=S.closings[d];if(!c||c.ctd==null)return null;
  const ds=Object.keys(S.closings).filter(x=>x<d&&S.closings[x].ctd!=null).sort(),pd=ds.length?ds[ds.length-1]:null;
  const open=pd?S.closings[pd].ctd:n(S.set.cash0),inR=x=>(!pd||x>pd)&&x<=d,cash=e=>(e.pf||'Cash')=='Cash';
@@ -585,7 +599,7 @@ function drawer(d){const c=S.closings[d];if(!c||c.ctd==null)return null;
 function drawCard(){const t=today(),c=S.closings[t];if(!c)return '';const d=drawer(t),r=(l,v)=>`<div class="row"><span>${l}</span><b>${v}</b></div>`;
  if(!d)return `<div class="card"><h2>Cash drawer</h2><div class="muted">Counted cash was not entered in today’s closing.</div></div>`;
  const st=d.v==0?'G':Math.abs(d.v)>n(S.set.cashT)?'R':'Y',dv=Object.keys(S.closings).sort().slice(-7).map(x=>drawer(x)).filter(Boolean);
- return `<div class="card"><h2>Cash drawer</h2>${r('Opening cash',inr(d.open))}${r('+ Cash sales',inr(d.sales))}${r('+ Owner cash in',inr(d.cin))}${r('− Owner withdrawals',inr(d.wd))}${r('− Cash expenses',inr(d.ex))}${r('− Cash paid to suppliers',inr(d.sp))}${r('Expected cash',inr(d.exp))}${r('Counted cash',inr(d.cnt))}<div class="row"><span>Cash variance</span><span class="pill ${st}">${inr(d.v)}</span></div><div class="muted">Last ${dv.length} counted days: net variance ${inr(dv.reduce((a,x)=>a+x.v,0))}. Sales are not the same as cash in the drawer.</div></div>`}
+ return `<div class="card"><h2>Cash drawer</h2>${r('Opening cash',inr(d.open))}${r('+ Cash sales',inr(d.sales))}${r('+ Owner cash in',inr(d.cin))}${r('− Owner withdrawals',inr(d.wd))}${r('− Cash expenses',inr(d.ex))}${r('− Cash paid to suppliers',inr(d.sp))}${r('Expected cash',inr(d.exp))}${r('Counted cash',inr(d.cnt))}<div class="row"><span>Cash variance</span><span class="pill ${st}">${inr(d.v)}</span></div><div class="muted">Last ${dv.length} counted days: net variance ${inr(dv.reduce((a,x)=>a+x.v,0))}. Sales are not the same as cash in the drawer.</div>${d.exp<0?'<div class="muted" style="color:var(--r);margin-top:6px">Expected cash minus me hai. Shayad kisi kharche ya supplier payment ka mode "Cash" chuna gaya jabki paise apni jeb se diye the. Aisa ho to "Owner money" entry se theek karo; aage se "Personal Money" chuno.</div>':''}</div>`}
 function costFn(p){const L=S.slog.filter(l=>l.pid==p.id).sort((a,b)=>a.at-b.at),init=p.oc||p.pr||0,pts=[];let q=0,avg=init;
  L.forEach(l=>{const t=l.qty||0;
   if(t>0&&(l.type=='purchase'||l.type=='opening')){let r=init;if(l.type=='purchase'){const u=S.purch.find(x=>x.id==l.pur),it=u&&u.items.find(i=>i.pid==p.id);if(it)r=it.r}
@@ -724,9 +738,9 @@ function empDet(e){const M=empMonth(e,sym),b=band(M.score),t=today(),r=(l,v,c)=>
  <div class="card"><h2>Salary · ${sym}</h2>${r('Monthly salary',inr(e.sal||0))}${r('Days deducted (absent, unpaid, half, late marks)',M.ded+' of '+M.nd)}${r('Earned salary',inr(M.gross))}${r('+ Incentive ('+(M.pct*100)+'% of '+inr(e.inc||0)+')',inr(M.inc))}${r('+ Bonus',inr(M.bon))}${r('− Advances',inr(M.adv))}${r('− Deductions',inr(M.dd))}${r('Net payable',inr(M.net))}${r('Paid',inr(M.paid))}${r('Due',inr(M.due),M.due>0?'var(--r)':'var(--g)')}
  <div class="muted">Incentive depends on the control score, not on sales. Month not finished? Figures are a projection.</div>
  <h2 style="margin-top:14px">Advance, bonus or deduction</h2><div class="g2"><div><label for="j_t">Type</label><select class="f" id="j_t"><option value="adv">Advance given</option><option value="bon">Bonus</option><option value="ded">Deduction</option></select></div><div><label for="j_a">Amount (₹)</label><input id="j_a" type="number" inputmode="decimal" min="0"></div></div>
- <label for="j_m">Advance paid from</label><select class="f" id="j_m">${PMS.map(p=>`<option>${p}</option>`).join('')}</select><label for="j_n">Note</label><input id="j_n"><div class="err" id="er3"></div><button class="p" onclick="addAdj('${e.id}')">Save</button>
+ <label for="j_m">Advance paid from</label><select class="f" id="j_m">${payOpts(PMS)}</select><label for="j_n">Note</label><input id="j_n"><div class="err" id="er3"></div><button class="p" onclick="addAdj('${e.id}')">Save</button>
  ${M.adj.length?M.adj.map(x=>`<div class="row"><span>${{adv:'Advance',bon:'Bonus',ded:'Deduction'}[x.ty]}<br><span class="muted">${x.d} ${esc(x.n||'')}</span></span><b>${inr(x.amt)}</b></div>`).join(''):''}
- <h2 style="margin-top:14px">Record salary payment</h2><div class="g2"><div><label for="y_a">Amount (₹)</label><input id="y_a" type="number" inputmode="decimal" min="0" value="${M.due>0?M.due:''}"></div><div><label for="y_m">Paid from</label><select class="f" id="y_m">${PMS.map(p=>`<option>${p}</option>`).join('')}</select></div></div><div class="err" id="er4"></div><button class="p" onclick="paySal('${e.id}')">Save payment</button>
+ <h2 style="margin-top:14px">Record salary payment</h2><div class="g2"><div><label for="y_a">Amount (₹)</label><input id="y_a" type="number" inputmode="decimal" min="0" value="${M.due>0?M.due:''}"></div><div><label for="y_m">Paid from</label><select class="f" id="y_m">${payOpts(PMS)}</select></div></div><div class="err" id="er4"></div><button class="p" onclick="paySal('${e.id}')">Save payment</button>
  ${py.map(x=>`<div class="row"><span>Paid ${x.d}<br><span class="muted">${esc(x.pm)}</span></span><b>${inr(x.amt)}</b></div>`).join('')}</div>`}
 function regDev(){if(busy('regDev'+arguments[0]))return;const nm=$('rg_n').value.trim();if(!nm){$('er').textContent='Enter your name.';return}patch('devs/'+UID,{name:nm},{id:UID,uid:UID,name:nm,at:Date.now()});REG=true;render()}
 // ---- attendance: server time + location (observe mode) ----
@@ -1047,7 +1061,7 @@ function submitClose(){if(busy('submitClose'+arguments[0]))return;const c=readC(
 function dem(){const a30=demandAgg(30),a7=demandAgg(7);
  let h=niCard()+srForm()+`<div class="card"><h2>Log customer demand</h2><label for="di">Item requested (pick a product or type any item)</label><input id="di" list="bl" autocomplete="off"><datalist id="bl">${S.prod.filter(isAct).map(p=>`<option value="${esc(p.name)}">${esc(p.code||'')}</option>`).join('')}</datalist><div class="g2"><div><label for="dr">Customers asked</label><input id="dr" type="number" min="1" value="1"></div><div><label for="dq">Approx quantity</label><input id="dq" type="number" min="0"></div></div><div class="err" id="er"></div><button class="p" onclick="addDem()">Save request</button></div>`;
  h+=`<div class="card"><h2>Requests, last 30 days</h2>`+(a30.length?a30.map(d=>{const s=d.req>=S.set.dem2?'R':d.req>=S.set.dem1?'Y':'G';const w=a7.find(x=>x.item.toLowerCase()==d.item.toLowerCase());return `<div class="row"><span>${esc(d.item)}<br><span class="muted">7 days: ${w?w.req:0}</span></span><span class="pill ${s}">${d.req}${s=='R'?' High demand':s=='Y'?' Consider stocking':''}</span></div>`}).join(''):'<div class="muted">No requests logged yet.</div>')+'</div>';return h}
-const APPV='v20';
+const APPV='v21';
 let SRMSG='';
 const srLines=d=>d.ni==2?(d.lines||[]):[{k:'new',name:d.item,brand:'',mrp:d.sr||0,q:1,cat:d.cat||'',unit:d.unit||'Piece'}];
 const pendN=()=>S.demand.filter(d=>d.ni>=1&&!d.st).length;
