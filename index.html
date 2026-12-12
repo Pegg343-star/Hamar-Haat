@@ -207,7 +207,7 @@ function money(){if(prf)return profitV();const t=today(),m=t.slice(0,7);let[y,mo
  <label for="m_c">Category (pick or type a new one)</label><input id="m_c" list="cl"><label for="m_ds">Item / description</label><input id="m_ds">
  <div class="g2"><div><label for="m_v">Vendor / shop</label><input id="m_v"></div><div><label for="m_q">Quantity</label><input id="m_q" type="number" min="0" value="1"></div></div>
  <div class="g2"><div><label for="m_p">Paid from (Cash = dukan ke galle ka paisa)</label><select class="f" id="m_p">${payOpts(PF)}</select></div><div><label for="m_b">Bill / invoice no.</label><input id="m_b"></div></div>${stk}${ph}`;
- if(!isE)h+=`<label for="m_p">${mm.k=='cap'?'Received as':'Taken from'} (Cash = dukan ka galla)</label><select class="f" id="m_p">${payOpts(['Cash','UPI','Bank'])}</select>`;
+ if(!isE)h+=`<label for="m_p">${mm.k=='cap'?'Paisa kahan daala':'Paisa kahan se nikala'}</label><select class="f" id="m_p">${(mm.k=='cap'?[['Cash','Cash (dukan ke galle me daala)'],['UPI','UPI (dukan ke UPI me aaya)'],['Bank','Bank (dukan ke bank me aaya)']]:[['Cash','Cash (galle se nikala)'],['UPI','UPI (dukan ke UPI se)'],['Bank','Bank (dukan ke bank se)']]).map(x=>`<option value="${x[0]}">${x[1]}</option>`).join('')}</select>`;
  h+=`<label for="m_n">Notes</label><input id="m_n"><div class="err" id="er"></div><button class="p" onclick="addMoney()">Save entry</button></div>`;
  h+=`<div class="card"><h2>Running expenses · ${m}</h2>`+Object.keys(MT).map(k=>[k,tot(ofT(k,m))]).filter(x=>x[1]>0).map(x=>`<div class="row"><span>${MT[x[0]]}${x[0]=='setup'||x[0]=='stock'?' <span class="muted">(not in running total)</span>':''}</span><b>${inr(x[1])}</b></div>`).join('')+`<div class="row"><span><b>Total running</b></span><b>${inr(a)}</b></div>${cmp}</div>`;
  const g={};ofT('setup').forEach(e=>{const k=e.cat||e.desc;g[k]=(g[k]||0)+e.amt});
@@ -1061,7 +1061,7 @@ function submitClose(){if(busy('submitClose'+arguments[0]))return;const c=readC(
 function dem(){const a30=demandAgg(30),a7=demandAgg(7);
  let h=niCard()+srForm()+`<div class="card"><h2>Log customer demand</h2><label for="di">Item requested (pick a product or type any item)</label><input id="di" list="bl" autocomplete="off"><datalist id="bl">${S.prod.filter(isAct).map(p=>`<option value="${esc(p.name)}">${esc(p.code||'')}</option>`).join('')}</datalist><div class="g2"><div><label for="dr">Customers asked</label><input id="dr" type="number" min="1" value="1"></div><div><label for="dq">Approx quantity</label><input id="dq" type="number" min="0"></div></div><div class="err" id="er"></div><button class="p" onclick="addDem()">Save request</button></div>`;
  h+=`<div class="card"><h2>Requests, last 30 days</h2>`+(a30.length?a30.map(d=>{const s=d.req>=S.set.dem2?'R':d.req>=S.set.dem1?'Y':'G';const w=a7.find(x=>x.item.toLowerCase()==d.item.toLowerCase());return `<div class="row"><span>${esc(d.item)}<br><span class="muted">7 days: ${w?w.req:0}</span></span><span class="pill ${s}">${d.req}${s=='R'?' High demand':s=='Y'?' Consider stocking':''}</span></div>`}).join(''):'<div class="muted">No requests logged yet.</div>')+'</div>';return h}
-const APPV='v21';
+const APPV='v22';
 let SRMSG='';
 const srLines=d=>d.ni==2?(d.lines||[]):[{k:'new',name:d.item,brand:'',mrp:d.sr||0,q:1,cat:d.cat||'',unit:d.unit||'Piece'}];
 const pendN=()=>S.demand.filter(d=>d.ni>=1&&!d.st).length;
