@@ -159,7 +159,7 @@ async function connect(){const _q=new URLSearchParams(location.search).get('b');
  lis('selftest',DB.collection('selftest'),a=>{S.sts=cl(a).map(x=>({uid:String(x.uid||''),at:typeof x.at=='number'?x.at:0,ok:x.ok===true,fails:Array.isArray(x.fails)?x.fails.map(String):[],canary:!!x.canary,n:typeof x.n=='number'?x.n:0}))},true);
  ensureSubs();
  DB.doc('meta/settings').onSnapshot(s=>{if(s.exists){const v=s.data(),st=v.set||{};S.set={...S.set};Object.keys(st).forEach(k=>{if(PUBK.includes(k)||(ADM&&!HAVEPRIV))S.set[k]=st[k]});if(ADM&&!HAVEPRIV&&v.cats)S.cats=v.cats;if(ADM&&(Object.keys(st).some(k=>!PUBK.includes(k))||v.cats))LEGACY=true;if(!dirty)render()}},e=>console.error(e));
- if(ADM)DB.doc('cfg/private').onSnapshot(s=>{if(s.exists){const v=s.data();HAVEPRIV=true;S.set={...S.set,...(v.set||{})};S.cats=v.cats||[];if(!dirty)render()}if(!(s.metadata&&s.metadata.fromCache))CFGP=true},e=>console.error(e));
+ if(ADM)DB.doc('cfg/private').onSnapshot(s=>{if(s.exists){const v=s.data();HAVEPRIV=true;S.set={...S.set,...(v.set||{})};S.cats=v.cats||[];ensureSubs();if(!dirty)render()}if(!(s.metadata&&s.metadata.fromCache))CFGP=true},e=>console.error(e));
  if(!ADM){setTimeout(regAuto,3000);setTimeout(selfTest,6000)}else setTimeout(migrate,6000);
 }catch(e){DB=null;AUTH=2;render()}}
 const syncCard=()=>`<div class="card"><h2>Shared database</h2><div class="muted">${window.LOCALMODE?'<b>Offline mode:</b> data sirf is device ke Chrome me save hai. Chrome ka browsing data / site data clear mat karo, aur har hafte Backup download karo. Doosre phone par dekhne ke liye Backup download karke wahan Restore karo.':DB?'Connected as '+(ADM?'Owner':'Employee')+'. All devices read and write the same records; nothing is uploaded manually.':'Not connected.'}</div>${window.LOCALMODE&&ADM?'<label for="np_o">Naya Owner PIN (khali = wahi rakho)</label><input id="np_o" type="password" inputmode="numeric"><label for="np_s">Naya Staff PIN (khali = wahi rakho)</label><input id="np_s" type="password" inputmode="numeric"><button class="s" style="margin-top:8px" onclick="localSetPins()">PIN badlo</button>':''}${DB&&ADM?'<button class="s" style="margin-top:8px" onclick="syncCatalog()">Rebuild employee product list</button>':''}</div>`;
@@ -805,15 +805,159 @@ function aud(what){const au={at:Date.now(),who:WHO(),what};S.audit=S.audit||[];S
 const BK=['closings','products','demand','bills','stocklog','salelog','purchases','supay','att','leaves','leavedec','emp','compl','salpay','saladj','money','ralert','audit'];
 const sj=o=>JSON.stringify(o,(k,v)=>v&&typeof v=='object'&&!Array.isArray(v)?Object.keys(v).sort().reduce((a,x)=>(a[x]=v[x],a),{}):v);
 const okId=r=>r&&typeof r.id=='string'&&/^[A-Za-z0-9_.~:@+-]+(\/r\/[A-Za-z0-9_.~:@+-]+)?$/.test(r.id)&&r.d&&typeof r.d=='object';
+// ---- Reports (Excel), Recovery Kit (ZIP), backup check & share ----
+let RRMSG='',RRBUSY=false,RRYM='';
+const loadScript=u=>new Promise((res,rej)=>{const e=document.createElement('script');e.src=u;e.onload=res;e.onerror=()=>rej(new Error('load '+u));document.head.appendChild(e)});
+async function needExcel(){if(window.ExcelJS)return true;for(const u of ['https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js','https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js']){try{await loadScript(u);if(window.ExcelJS)return true}catch(e){}}return false}
+function dlBlob(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}
+// minimal ZIP writer (no compression), so the kit works offline and without libraries
+const crcT=(()=>{const t=[];for(let k=0;k<256;k++){let c=k;for(let j=0;j<8;j++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[k]=c>>>0}return t})();
+const crc32=u=>{let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=crcT[(c^u[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0};
+function zipStore(files){const enc=new TextEncoder(),parts=[],cen=[],dt=new Date(),dd=((dt.getFullYear()-1980)<<9)|((dt.getMonth()+1)<<5)|dt.getDate(),tt=(dt.getHours()<<11)|(dt.getMinutes()<<5)|(dt.getSeconds()>>1);let off=0;
+ files.forEach(f=>{const nm=enc.encode(f.name),crc=crc32(f.data),sz=f.data.length,lh=new DataView(new ArrayBuffer(30));
+  lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint16(6,0x0800,true);lh.setUint16(8,0,true);lh.setUint16(10,tt,true);lh.setUint16(12,dd,true);lh.setUint32(14,crc,true);lh.setUint32(18,sz,true);lh.setUint32(22,sz,true);lh.setUint16(26,nm.length,true);lh.setUint16(28,0,true);
+  parts.push(new Uint8Array(lh.buffer),nm,f.data);
+  const ch=new DataView(new ArrayBuffer(46));ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);ch.setUint16(8,0x0800,true);ch.setUint16(10,0,true);ch.setUint16(12,tt,true);ch.setUint16(14,dd,true);ch.setUint32(16,crc,true);ch.setUint32(20,sz,true);ch.setUint32(24,sz,true);ch.setUint16(28,nm.length,true);ch.setUint32(42,off,true);
+  cen.push(new Uint8Array(ch.buffer),nm);off+=30+nm.length+sz});
+ const cs=cen.reduce((a,x)=>a+x.length,0),end=new DataView(new ArrayBuffer(22));end.setUint32(0,0x06054b50,true);end.setUint16(8,files.length,true);end.setUint16(10,files.length,true);end.setUint32(12,cs,true);end.setUint32(16,off,true);
+ return new Blob([...parts,...cen,new Uint8Array(end.buffer)],{type:'application/zip'})}
+const u8=s=>new TextEncoder().encode(s);
+// ---- backup check ----
+function chkBackup(b){const bad=[];let tot=0;if(!b||b.app!='shop-control'||!b.data)return{ok:false,tot:0,bad:['file Shop Control ka backup nahi lagta']};
+ BK.forEach(k=>{const L=b.data[k]||[];tot+=L.length;if(b.counts&&b.counts[k]!=null&&b.counts[k]!=L.length)bad.push(k+': ginti match nahi');if(L.some(r=>!okId(r)))bad.push(k+': kharab record')});
+ if(b.sum&&b.sum!=fnv(sj(b.data)))bad.push('checksum match nahi (file badli ya adhoori)');return{ok:!bad.length,tot,bad}}
+// ---- report data ----
+function rptProfit(f,t,fd,td){const cf={},cat={},en=c=>cat[c]=cat[c]||{rev:0,cogs:0};S.prod.forEach(p=>{cf[p.id]=costFn(p)});const P=id=>S.prod.find(x=>x.id==id);let svc=0,billTot=0,loss=0;
+ S.bills.filter(b=>!b.void&&b.at>=f&&b.at<t).forEach(b=>{billTot+=b.total;b.items.forEach(i=>{const p=i.pid&&P(i.pid);if(p)en(p.cat||'Uncategorised').rev+=i.q*i.r;else svc+=i.q*i.r})});
+ S.slog.filter(l=>l.at>=f&&l.at<t&&P(l.pid)).forEach(l=>{const p=P(l.pid),c=cf[p.id](l.at);if(l.type=='sale')en(p.cat||'Uncategorised').cogs+=-l.qty*c;else if(['damage','out','adjust','correction'].includes(l.type))loss+=-l.qty*c});
+ const ks=Object.keys(cat),rev=ks.reduce((a,k)=>a+cat[k].rev,0),cogs=ks.reduce((a,k)=>a+cat[k].cogs,0),opx=tot(S.money.filter(e=>run(e)&&e.d>=fd&&e.d<td));
+ return{rev,cogs,gp:rev-cogs,svc,loss,opx,net:rev-cogs+svc-loss-opx,billTot,cf}}
+function rptSheets(ym){const[yy,mm]=ym.split('-').map(Number),fd=ym+'-01',nx=new Date(yy,mm,1),td=dstr(nx),f=new Date(yy,mm-1,1).getTime(),t=nx.getTime(),inP=d=>!!d&&d>=fd&&d<td;
+ const emp=id=>(S.emp.find(e=>e.id==id)||{}).name||'',r2=x=>Math.round(x*100)/100,sum=(rows,i)=>r2(rows.reduce((a,r)=>a+n(r[i]),0)),SH=[];
+ const cds=Object.keys(S.closings).filter(inP).sort(),cr=cds.map(d=>{const c=S.closings[d],r=calc(c);return[d,c.cust||0,c.st||0,c.xs||0,c.pr||0,c.cd||0,c.ot||0,r.total,c.cash||0,c.upi||0,c.op||0,c.ug||0,c.ur||0,c.ctd==null?'':c.ctd]});
+ const bl=S.bills.filter(b=>!b.void&&inP(b.d)).sort((a,b)=>a.at-b.at),br=bl.map(b=>[b.d,b.no,b.cn||'',b.items.map(i=>i.n+' ×'+i.q).join(', '),b.total,(b.pay=='Other'||b.pay=='Udhaar')?'Udhaar (baaki)':b.pay,whoName(b.by)]);
+ const ex=S.money.filter(e=>e.k=='exp'&&inP(e.d)).sort((a,b)=>a.d<b.d?-1:1),er=ex.map(e=>[e.d,e.cat||'',e.desc||'',e.amt,e.t=='setup'?'Setup':e.t=='stock'?'Stock':'Chalu',e.pf||'Cash',e.bill||'']);
+ const ow=S.money.filter(e=>e.k!='exp'&&inP(e.d)).sort((a,b)=>a.d<b.d?-1:1),or_=ow.map(e=>[e.d,e.k=='cap'?'Owner ne paisa lagaya':e.k=='wd'?'Owner ne nikala':e.k,e.amt,e.pf||'Cash',e.desc||e.notes||'']);
+ const pu=S.purch.filter(u=>!u.void&&inP(u.d)).sort((a,b)=>a.d<b.d?-1:1),pr=pu.map(u=>[u.d,u.sup,u.bill||'',u.items.map(i=>i.n+' ×'+i.q).join(', '),u.sub,payOf(u),outOf(u)]);
+ const sp=suppliers().map(s=>[s.name,s.buy,s.paid,s.out]);
+ const ud=bl.filter(b=>b.pay=='Other'||b.pay=='Udhaar').map(b=>[b.d,b.cn||'',b.no,b.total]);
+ const st=S.prod.filter(isAct).sort((a,b)=>(a.cat||'')<(b.cat||'')?-1:(a.cat||'')>(b.cat||'')?1:a.name<b.name?-1:1).map(p=>{const c=r2(costFn(p)(Infinity)),sv=typeof p.stock=='number'?p.stock:0;return[p.code||'',p.name,p.brand||'',p.cat||'',p.unit||'',sv,c,p.mrp||0,p.sr||0,r2(sv*c),p.min||0,typeof p.stock!='number'?'':stockSt(p)=='R'?'Khatam':stockSt(p)=='Y'?'Kam':'OK']});
+ const at=S.att.filter(a=>inP(a.d)&&a.in).sort((a,b)=>a.d<b.d?-1:1),ar=at.map(a=>[a.d,emp(a.eid),a.in?hm(a.in):'',a.out?hm(a.out):'',a.vi?({V:'Verified',P:'Adhoora',X:'Unverified',U:'-'}[a.vi.s]||''):'',a.vi&&a.vi.d!=null?a.vi.d:'']);
+ const sl=S.sal.filter(x=>x.ym==ym||inP(x.d)).sort((a,b)=>a.d<b.d?-1:1),slr=sl.map(x=>[x.d,emp(x.mid),x.ym||'',x.amt,x.pm||'']);
+ const P_=rptProfit(f,t,fd,td),rep=cr.reduce((a,r)=>a+r[7],0),cash=sum(cr,8),upi=sum(cr,9),oth=sum(cr,10),svv=S.prod.filter(isAct).reduce((a,p)=>a+(typeof p.stock=='number'?p.stock:0)*P_.cf[p.id](Infinity),0);
+ SH.push({name:'Saaransh',title:'Mahine ka saaransh',kv:true,rows:[['BIKRI (closing ke hisaab se)','','h'],['Kul bikri',rep,'m'],['Customers',sum(cr,1),'n'],['Cash mila',cash,'m'],['UPI mila',upi,'m'],['Other mila',oth,'m'],['Udhaar diya',sum(cr,11),'m'],['Udhaar wapas aaya',sum(cr,12),'m'],['Udhaar abhi kul baaki',udOut(),'m'],
+  ['BILLS AUR MUNAFA','','h'],['Bills se kul bikri',P_.billTot,'m'],['Bill coverage (bills ÷ closing bikri)',rep>0?P_.billTot/rep*100:0,'p'],['Gross profit (products)',P_.gp,'m'],['+ Service / other bikri',P_.svc,'m'],['− Stock nuksaan',P_.loss,'m'],['− Chalu kharche',P_.opx,'m'],['Net operating profit',P_.net,'m'],
+  ['KHARIDI AUR SUPPLIER','','h'],['Is mahine ki kharidi',sum(pr,4),'m'],['Supplier ko diya (is mahine)',r2(S.spay.filter(y=>inP(y.d)).reduce((a,y)=>a+y.amt,0)),'m'],['Supplier ka kul baaki (abhi)',supOut(),'m'],['Stock ki keemat (abhi, cost par)',svv,'m'],
+  ['NOTE','Profit ka hisaab app ke Profit report jaisa hi hai. Setup ka kharcha aur supplier ka baaki kharcha nahi gina jata.','t']]});
+ SH.push({name:'Roz ki bikri',title:'Roz ki bikri aur closing',land:true,cols:[['Tareekh',12,'d'],['Customers',10,'n'],['Stationery',12,'m'],['Xerox',11,'m'],['Printing',11,'m'],['Cold/dairy',11,'m'],['Other',10,'m'],['Kul bikri',13,'m'],['Cash',12,'m'],['UPI',12,'m'],['Other pay',11,'m'],['Udhaar diya',11,'m'],['Udhaar wapas',11,'m'],['Gina hua cash',12,'m']],rows:cr,total:['Total',sum(cr,1),sum(cr,2),sum(cr,3),sum(cr,4),sum(cr,5),sum(cr,6),sum(cr,7),sum(cr,8),sum(cr,9),sum(cr,10),sum(cr,11),sum(cr,12),'']});
+ SH.push({name:'Bills',title:'Bills ki list',land:true,cols:[['Tareekh',12,'d'],['Bill no',16,'t'],['Customer',16,'t'],['Items',46,'w'],['Total',12,'m'],['Payment',14,'t'],['Kisne banaya',14,'t']],rows:br,total:['Total','','','',sum(br,4),'','']});
+ SH.push({name:'Kharche',title:'Kharche',cols:[['Tareekh',12,'d'],['Category',16,'t'],['Detail',32,'w'],['Rakam',12,'m'],['Type',9,'t'],['Paid from',16,'t'],['Bill no',12,'t']],rows:er,total:['Total','','',sum(er,3),'','','']});
+ SH.push({name:'Owner paisa',title:'Owner ka paisa (lagaya / nikala)',cols:[['Tareekh',12,'d'],['Kya',24,'t'],['Rakam',12,'m'],['Mode',12,'t'],['Note',34,'w']],rows:or_,total:null});
+ SH.push({name:'Purchases',title:'Kharidi (supplier se)',land:true,cols:[['Tareekh',12,'d'],['Supplier',20,'t'],['Bill no',12,'t'],['Items',46,'w'],['Kul',12,'m'],['Diya',12,'m'],['Baaki',12,'m']],rows:pr,total:['Total','','','',sum(pr,4),sum(pr,5),sum(pr,6)]});
+ SH.push({name:'Supplier baaki',title:'Supplier ka baaki (abhi tak ka)',cols:[['Supplier',28,'t'],['Kul kharida',15,'m'],['Diya',15,'m'],['Baaki',15,'m']],rows:sp,total:['Total',sum(sp,1),sum(sp,2),sum(sp,3)]});
+ SH.push({name:'Udhaar',title:'Udhaar bills (Other = udhaar)',cols:[['Tareekh',12,'d'],['Customer',24,'t'],['Bill no',18,'t'],['Rakam',13,'m']],rows:ud,total:['Total','','',sum(ud,3)]});
+ SH.push({name:'Stock',title:'Stock ki list (abhi ki haalat)',land:true,cols:[['Code',11,'t'],['Item',34,'w'],['Brand',13,'t'],['Category',14,'t'],['Unit',8,'t'],['Stock',9,'n'],['Cost',10,'m'],['MRP',10,'m'],['Bikri rate',10,'m'],['Stock ki keemat',14,'m'],['Min',7,'n'],['Haalat',9,'t']],rows:st,total:['Total','','','','','','','','',sum(st,9),'','']});
+ SH.push({name:'Attendance',title:'Attendance',cols:[['Tareekh',12,'d'],['Staff',20,'t'],['In',9,'t'],['Out',9,'t'],['Location',13,'t'],['Dukan se (m)',12,'n']],rows:ar,total:null});
+ SH.push({name:'Salary',title:'Salary diya gaya',cols:[['Tareekh',12,'d'],['Staff',20,'t'],['Mahina',10,'t'],['Rakam',13,'m'],['Mode',16,'t']],rows:slr,total:['Total','','',sum(slr,3),'']});
+ return SH}
+function fullSheets(b){const SH=[{name:'README',title:'Poora data',kv:true,rows:[['Ye workbook dekhne aur analysis ke liye hai. Isse app me restore nahi hota (restore sirf JSON backup se).','','t'],['Har sheet = ek cheez. Samay wale columns milliseconds me hote hain; saath me "(time)" wala column padhne layak hota hai.','','t'],['Banaya gaya',new Date(b.at).toLocaleString('en-IN'),'t']]}];
+ const tkey=/^(at|in|out|ins|outs|cd|ud|void|din|dout)$/;
+ [...BK,'meta'].forEach(k=>{const L=b.data[k]||[],keys=[];L.forEach(r=>Object.keys(r.d||{}).forEach(x=>{if(!keys.includes(x)&&keys.length<70)keys.push(x)}));
+  const tk=keys.filter(x=>tkey.test(x)),cols=[['id',24,'t'],...keys.map(x=>[x,16,'t']),...tk.map(x=>[x+' (time)',18,'t'])];
+  const cell=v=>v==null?'':(typeof v=='object'?JSON.stringify(v).slice(0,32000):typeof v=='string'?v.slice(0,32000):v);
+  const rows=L.map(r=>[r.id,...keys.map(x=>cell((r.d||{})[x])),...tk.map(x=>{const v=(r.d||{})[x];return typeof v=='number'&&v>1.4e12&&v<4e12?new Date(v).toLocaleString('en-IN'):''})]);
+  SH.push({name:k.slice(0,31),title:k,land:true,cols,rows,total:null,plain:true})});
+ return SH}
+async function xlsxFrom(sheets,meta){const wb=new ExcelJS.Workbook();wb.creator='Hamar Haat';wb.created=new Date();const MF='"₹"#,##0.00',teal='FF0F766E';
+ sheets.forEach(sp=>{const nc=sp.kv?2:sp.cols.length,ws=wb.addWorksheet(sp.name.slice(0,31),{pageSetup:{paperSize:9,orientation:sp.land?'landscape':'portrait',fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:.4,right:.4,top:.7,bottom:.7,header:.3,footer:.3}}});
+  ws.columns=sp.kv?[{width:46},{width:26}]:sp.cols.map(c=>({width:c[1]}));
+  ws.mergeCells(1,1,1,nc);const t1=ws.getCell(1,1);t1.value=meta.shop.toUpperCase()+' — '+sp.title;t1.font={bold:true,size:14,color:{argb:teal}};
+  ws.mergeCells(2,1,2,nc);const t2=ws.getCell(2,1);t2.value=meta.sub;t2.font={size:10,color:{argb:'FF64748B'}};
+  ws.headerFooter={oddHeader:'&C&B'+meta.shop.toUpperCase(),oddFooter:'&LHamar Haat&CPage &P of &N&R'+meta.when};
+  const bd={top:{style:'thin',color:{argb:'FFCBD5E1'}},left:{style:'thin',color:{argb:'FFCBD5E1'}},bottom:{style:'thin',color:{argb:'FFCBD5E1'}},right:{style:'thin',color:{argb:'FFCBD5E1'}}};let r=4;
+  if(sp.kv){sp.rows.forEach(x=>{const a=ws.getCell(r,1),b=ws.getCell(r,2);a.value=x[0];if(x[2]=='h'){a.font={bold:true,color:{argb:'FFFFFFFF'}};a.fill=b.fill={type:'pattern',pattern:'solid',fgColor:{argb:teal}}}
+    else if(x[2]=='t'){ws.mergeCells(r,1,r,2);a.alignment={wrapText:true,vertical:'top'};if(x[1]){a.value=x[0]+(x[0]?'  ':'')+x[1]}a.font={size:10,color:{argb:'FF475569'}};ws.getRow(r).height=x[0].length+String(x[1]).length>90?42:20}
+    else{b.value=x[1];b.numFmt=x[2]=='m'?MF:x[2]=='p'?'0.0"%"':'#,##0';b.alignment={horizontal:'right'};a.border=bd;b.border=bd;if(/^(Kul bikri|Net operating profit|Gross profit)/.test(x[0])){a.font=b.font={bold:true}}}r++});}
+  else{const hr=r;sp.cols.forEach((c,i)=>{const h=ws.getCell(r,i+1);h.value=c[0];h.font={bold:true,color:{argb:'FFFFFFFF'}};h.fill={type:'pattern',pattern:'solid',fgColor:{argb:teal}};h.alignment={vertical:'middle',horizontal:c[2]=='m'||c[2]=='n'?'right':'left',wrapText:true};h.border=bd});
+   ws.getRow(hr).height=24;ws.views=[{state:'frozen',ySplit:hr}];ws.pageSetup.printTitlesRow=hr+':'+hr;r++;
+   if(!sp.rows.length){ws.mergeCells(r,1,r,nc);ws.getCell(r,1).value='Is dauraan koi entry nahi.';ws.getCell(r,1).font={italic:true,color:{argb:'FF64748B'}}}
+   sp.rows.forEach((row,ri)=>{row.forEach((v,i)=>{const c=ws.getCell(r,i+1),k=sp.cols[i][2];c.value=v===''?null:v;if(!sp.plain)c.border=bd;if(k=='m'&&typeof v=='number'){c.numFmt=MF;c.alignment={horizontal:'right'}}else if(k=='n'&&typeof v=='number'){c.numFmt='#,##0.##';c.alignment={horizontal:'right'}}else if(k=='w')c.alignment={wrapText:true,vertical:'top'};if(!sp.plain&&ri%2)c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFF8FAFC'}}});r++});
+   if(sp.total){sp.total.forEach((v,i)=>{const c=ws.getCell(r,i+1),k=sp.cols[i][2];c.value=v===''?null:v;c.font={bold:true};c.border={top:{style:'medium'},bottom:{style:'thin'}};if(k=='m'&&typeof v=='number'){c.numFmt=MF;c.alignment={horizontal:'right'}}else if(k=='n'&&typeof v=='number')c.numFmt='#,##0.##'});}}});
+ return wb.xlsx.writeBuffer()}
+const csvOf=sp=>{const q=v=>{v=v==null?'':String(v);return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v},L=[];if(sp.kv)sp.rows.forEach(x=>L.push([x[0],x[2]=='h'?'':x[1]].map(q).join(',')));else{L.push(sp.cols.map(c=>q(c[0])).join(','));sp.rows.forEach(r=>L.push(r.map(q).join(',')));if(sp.total)L.push(sp.total.map(q).join(','))}return '\ufeff'+L.join('\r\n')};
+const safeName=s=>s.replace(/[^A-Za-z0-9._-]+/g,'_');
+async function sheetsToFile(sheets,meta,xname){if(await needExcel()){const buf=await xlsxFrom(sheets,meta);return{name:xname,blob:new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),excel:true}}
+ const z=zipStore(await Promise.all(sheets.map(async sp=>({name:safeName(sp.name)+'.csv',data:u8(csvOf(sp))}))));return{name:xname.replace(/\.xlsx$/,'')+'-csv.zip',blob:z,excel:false}}
+const metaNow=ym=>{const now=new Date().toLocaleString('en-IN',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});return{shop:SHOPN(),sub:(ym?'Mahina: '+new Date(+ym.slice(0,4),+ym.slice(5,7)-1,1).toLocaleString('en-IN',{month:'long',year:'numeric'})+' · ':'')+'Banaya: '+now,when:today()}};
+async function rrReport(){if(RRBUSY)return;const ym=RRYM||today().slice(0,7);RRBUSY=true;RRMSG='⏳ Report ban rahi hai…';render();
+ try{const f=await sheetsToFile(rptSheets(ym),metaNow(ym),'Hamar-Haat-report-'+ym+'.xlsx');dlBlob(f.name,f.blob);RRMSG=f.excel?'✅ Report download ho gayi: '+f.name+'. Har sheet A4 par fit hoke print hoti hai.':'⚠️ Excel library load nahi hui (internet?), isliye CSV files ka ZIP download hua: '+f.name}
+ catch(e){RRMSG='❌ Report nahi ban payi: '+(e.message||e)}finally{RRBUSY=false;render()}}
+async function rrFull(){if(RRBUSY)return;RRBUSY=true;RRMSG='⏳ Poora data Excel me ban raha hai…';render();
+ try{const b=mkBackup(),f=await sheetsToFile(fullSheets(b),metaNow(''),'Hamar-Haat-poora-data-'+today()+'.xlsx');dlBlob(f.name,f.blob);RRMSG=f.excel?'✅ Poora data download ho gaya: '+f.name:'⚠️ Excel library load nahi hui, isliye CSV ZIP download hua: '+f.name}
+ catch(e){RRMSG='❌ Nahi ban paya: '+(e.message||e)}finally{RRBUSY=false;render()}}
+async function shareBackup(){const obj=mkBackup(),c=chkBackup(JSON.parse(JSON.stringify(obj))),txt=JSON.stringify(obj),name='shop-control-backup-'+today()+'.json';
+ if(!c.ok){RRMSG='❌ Backup me dikkat: '+c.bad.join(', ');render();return}
+ const file=new File([txt],name,{type:'application/json'});
+ if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:'Hamar Haat backup '+today(),text:'Hamar Haat ka backup. Ise sirf apne paas rakho.'});S.set.lastBackup=Date.now();saveCfg();aud('Backup shared');RRMSG='✅ Backup share menu se bheja gaya ('+c.tot+' records, jaanch theek).';render();return}catch(e){if(e&&e.name=='AbortError')return}}
+ dlBlob(name,new Blob([txt],{type:'application/json'}));S.set.lastBackup=Date.now();saveCfg();aud('Backup downloaded');RRMSG='Is phone me share menu nahi mila, isliye file download ho gayi. Use Drive / email par khud bhejo. (Jaanch theek: '+c.tot+' records)';render()}
+const RULES_TXT="rules_version = '2';\nservice cloud.firestore {\n  match /databases/{database}/documents {\n\n    function signedIn() { return request.auth != null && request.auth.token.email != null; }\n    function mail() { return request.auth.token.email.lower(); }\n    function isOwner() { return signedIn() && mail() == 'claudeforstudy800@gmail.com'; }\n    // Naya staff jodne ke liye email yahan (chhote akshar me) add karo\n    function isStaff() { return signedIn() && mail() in ['pegg343@gmail.com']; }\n\n    // Owner: sab kuch\n    match /{document=**} { allow read, write: if isOwner(); }\n\n    match /{c}/{id} {\n      // Staff: sirf padh sakta hai (owner ne jo publish kiya)\n      allow read: if isStaff() && c in ['catalog', 'roster', 'leavedec', 'meta'];\n      // Staff: sirf apna device/self-test record\n      allow read, create, update: if isStaff() && request.auth.uid == id && c in ['devs', 'selftest'];\n    }\n\n    // Staff: sirf apne records (closing, bill, demand, attendance...) likh/padh sakta hai, delete nahi\n    match /{c}/{uid}/r/{id} {\n      allow read, create, update: if isStaff() && request.auth.uid == uid\n        && c in ['closings', 'demand', 'bills', 'salelog', 'att', 'leaves'];\n    }\n\n    // Customer bill page: sirf lamba, anjaan token wala bill (ek bill) padha ja sakta hai, list nahi.\n    match /pubbills/{tok} {\n      allow get: if true;\n      allow create: if (isStaff() || isOwner()) && request.resource.data.tok == tok;\n    }\n\n    // Customer feedback: har bill par sirf ek baar, 1-5 rating, chhota comment. Padh sirf owner sakta hai.\n    match /feedback/{tok} {\n      allow create: if exists(/databases/$(database)/documents/pubbills/$(tok))\n        && request.resource.data.keys().hasOnly(['tok','no','by','sn','rating','comment','at'])\n        && request.resource.data.tok == tok\n        && request.resource.data.rating is int\n        && request.resource.data.rating >= 1 && request.resource.data.rating <= 5\n        && request.resource.data.comment is string && request.resource.data.comment.size() <= 300\n        && request.resource.data.at is number;\n    }\n  }\n}\n";
+function kitGuide(b,src){const L=Object.entries(b.counts||{}).filter(x=>x[1]).map(x=>x[0]+': '+x[1]).join(', ');return `HAMAR HAAT - RECOVERY KIT
+Banaya gaya: ${new Date(b.at).toLocaleString('en-IN')}   |   Dukan: ${b.shop||''}
+Records: ${L}
+
+ISME KYA HAI
+ 1-BACKUP-*.json    -> dukan ka poora data. Restore isi se hota hai.
+ 2-DATA-*           -> wahi data Excel (ya CSV) me, sirf dekhne ke liye.
+ 3-APP-index.html   -> app ki file (app khud).${src=='fetch'?'':'  (Dhyan: ye page ka live version hai, agar kuch ajeeb lage to GitHub wali asli file use karo.)'}
+ 4-RULES-firestore.rules -> Firebase ke security rules.
+ 0-PADHO-recovery-guide.txt -> ye file.
+
+NAYA APP KHADA KARNE KE STEPS (agar purana app/hosting/Firebase band ho jaye)
+ 1. console.firebase.google.com par NAYA project banao.
+ 2. Build > Firestore Database > Create database (production mode, location Mumbai).
+ 3. Build > Authentication > Email/Password ON karo. Owner aur staff ke users banao. Settings me "Enable create (sign-up)" band karo.
+ 4. Project settings > "Your apps" > Web app banao. Wahan jo config dikhe (apiKey, authDomain, projectId...) copy karo.
+ 5. 3-APP-index.html ko Notepad me kholo. "window.FBCFG={" dhundho aur usme apni nayi config ke values badlo. Save karo.
+ 6. OWNER EMAIL: file me aur rules me owner ka email "claudeforstudy800@gmail.com" likha hai. Agar naya owner email hai to dono jagah (index.html me "OWN=" aur 4-RULES me isOwner) badlo. Staff ke emails 4-RULES me isStaff() ki list me hote hain.
+ 7. Firestore > Rules me 4-RULES-firestore.rules ka poora text paste karke Publish karo.
+ 8. index.html ko hosting par rakho (GitHub Pages ya Netlify ya Firebase Hosting), file ka naam index.html hi rahe. Phir us domain ko Firebase > Authentication > Settings > Authorized domains me jodo.
+ 9. Owner ke email se login karo. Settings > Backup & recovery > "Restore from a backup file" me 1-BACKUP-*.json chuno. Pehle table dekho, phir Restore (naya project khaali hai, to "Full rollback" ki zaroorat nahi).
+10. Staff ek baar apne login se app kholein. Owner ke Staff tab me un logins ko employee profile se link karo.
+    Purane staff ke records (closing, attendance, bills) apne aap dikhte rahenge; app restore ke samay purane staff IDs yaad rakhta hai.
+
+DHYAN
+ - Backup me staff ke login/password, customer ke bill ke links aur feedback nahi hote. Naye login naye bante hain.
+ - Is file me staff ki salary aur customer ke phone number hain. Ise sirf apne paas rakho.
+ - Backup kam se kam HAR HAFTE lo, aur 3 jagah rakho: phone, Google Drive/email, aur ghar ka computer.
+`}
+async function rrKit(){if(RRBUSY)return;RRBUSY=true;RRMSG='⏳ Recovery Kit ban rahi hai (1 minute tak lag sakta hai)…';render();
+ try{const b=mkBackup(),c=chkBackup(JSON.parse(JSON.stringify(b)));if(!c.ok)throw new Error('backup ki jaanch fail: '+c.bad.join(', '));const d=today(),F=[];
+  F.push({name:'1-BACKUP-shop-control-backup-'+d+'.json',data:u8(JSON.stringify(b))});
+  const dx=await sheetsToFile(fullSheets(b),metaNow(''),'2-DATA-poora-data-'+d+'.xlsx');F.push({name:dx.name.replace(/^2-DATA-/,'2-DATA-'),data:new Uint8Array(await dx.blob.arrayBuffer())});
+  let html,src='fetch';try{const r=await fetch(location.origin+location.pathname,{cache:'no-store'});if(!r.ok)throw 0;html=await r.text();if(html.indexOf('mkFirebase')<0)throw 0}catch(e){src='live';html='<!DOCTYPE html>\n'+document.documentElement.outerHTML}
+  F.push({name:'3-APP-index.html',data:u8(html)});F.push({name:'4-RULES-firestore.rules',data:u8(RULES_TXT)});F.push({name:'0-PADHO-recovery-guide.txt',data:u8(kitGuide(b,src))});
+  dlBlob('Hamar-Haat-Recovery-Kit-'+d+'.zip',zipStore(F));S.set.lastBackup=Date.now();saveCfg();aud('Recovery Kit downloaded');
+  RRMSG='✅ Recovery Kit download ho gayi ('+c.tot+' records, jaanch theek'+(dx.excel?'':', Excel ki jagah CSV')+(src=='fetch'?'':', app ki file live page se li gayi')+'). Ise Google Drive ya email par bhi rakho.'}
+ catch(e){RRMSG='❌ Kit nahi ban payi: '+(e.message||e)}finally{RRBUSY=false;render()}}
+function rrCard(){const ym=RRYM||today().slice(0,7);return `<div class="card"><h2>Reports aur Recovery</h2>
+ <label for="rr_m">Report ka mahina</label><input id="rr_m" type="month" value="${ym}" onchange="RRYM=this.value">
+ <button class="p" onclick="rrReport()">Report pack (Excel, print ke liye)</button>
+ <button class="s" style="width:100%;margin-top:8px;padding:12px" onclick="rrFull()">Poora data (Excel)</button>
+ <button class="s" style="width:100%;margin-top:8px;padding:12px" onclick="shareBackup()">Backup bhejo (Drive / WhatsApp / Email)</button>
+ <button class="s" style="width:100%;margin-top:8px;padding:12px" onclick="rrKit()">Recovery Kit (ZIP) download</button>
+ ${RRMSG?`<div class="act ${RRMSG[0]=='❌'?'R':RRMSG[0]=='⏳'||RRMSG[0]=='⚠'?'Y':'G'}" style="margin-top:8px">${esc(RRMSG)}</div>`:''}
+ <div class="muted" style="margin-top:8px">Excel banane ke liye internet chahiye. Recovery Kit me backup, Excel data, app ki file, rules aur naya app khada karne ki guide ek saath hoti hai.</div></div>`}
+
 function mkBackup(){const data={},counts={};BK.forEach(k=>{data[k]=(RAW[k]||[]).map(x0=>{const{_id,_u,...d}=x0;return{id:rid(x0),d}});counts[k]=data[k].length});
- data.meta=[{id:'settings',d:{set:S.set,cats:S.cats}}];return{app:'shop-control',v:1,at:Date.now(),shop:S.set.name,by:WHO(),counts,data}}
+ data.meta=[{id:'settings',d:{set:S.set,cats:S.cats}}];return{app:'shop-control',v:1,at:Date.now(),shop:S.set.name,by:WHO(),counts,sum:fnv(sj(data)),data}}
 async function saveFile(name,obj){let dl=null;try{dl=await claude.use('downloads')}catch(e){}if(!dl)throw new Error('Downloads are not available in this view.');return dl.save({filename:name,data:JSON.stringify(obj)})}
 async function doBackup(){if(busy('bk',3000))return;const er=$('bk_e');
- try{await saveFile('shop-control-backup-'+today()+'.json',mkBackup());S.set.lastBackup=Date.now();saveCfg();aud('Backup downloaded');render()}
+ try{const bo=mkBackup(),ck=chkBackup(JSON.parse(JSON.stringify(bo)));if(!ck.ok){if(er)er.textContent='Backup me dikkat: '+ck.bad.join(', ');return}await saveFile('shop-control-backup-'+today()+'.json',bo);S.set.lastBackup=Date.now();saveCfg();aud('Backup downloaded');RRMSG='✅ Backup download ho gaya, jaanch theek ('+ck.tot+' records).';render()}
  catch(e){if(er)er.textContent=e.code=='declined'?'Download cancelled.':(e.message||'Could not save the backup.')}}
 function bkRead(inp){const f=inp.files&&inp.files[0];if(!f)return;
  f.text().then(t=>{let b;try{b=JSON.parse(t)}catch(e){RPLAN={err:'This file is not a valid backup.'};render();return}
   if(!b||b.app!='shop-control'||b.v!=1||!b.data){RPLAN={err:'This is not a Shop Control backup file.'};render();return}
+  const ck=chkBackup(b);if(!ck.ok){RPLAN={err:'Ye backup file kharab ya adhoori lagti hai ('+ck.bad.join(', ')+'). Isse restore mat karo.'};render();return}
   const rows=[];let bad=0;
   BK.forEach(k=>{const cur=Object.fromEntries((RAW[k]||[]).map(x0=>{const{_id,_u,...x}=x0;return[rid(x0),sj(x)]})),inb=new Set();let add=0,chg=0,same=0;
    (b.data[k]||[]).forEach(r=>{if(!okId(r)){bad++;return}inb.add(r.id);if(!(r.id in cur))add++;else if(cur[r.id]!=sj(r.d))chg++;else same++});
@@ -826,6 +970,7 @@ async function doRestore(){if(!RPLAN||!RPLAN.b||busy('rs',5000))return;const mir
  BK.forEach(k=>{const inb=new Set();(b.data[k]||[]).forEach(r=>{if(!okId(r))return;inb.add(r.id);const p=k+'/'+r.id;if(k=='products'||k=='emp')put(p,{...r.d,id:r.d.id||r.id});else wr(p,r.d);w++});
   if(mir)(RAW[k]||[]).forEach(x0=>{const _id=rid(x0);if(!inb.has(_id)){del(k+'/'+_id);if(k=='products')del('catalog/'+_id);if(k=='emp')del('roster/'+_id);d++}})});
  const m=(b.data.meta||[])[0];if(m&&m.d&&m.d.set){S.set={...S.set,...m.d.set};S.cats=m.d.cats||[];saveCfg()}
+ {const uids=new Set(S.set.olduids||[]);FAMS.forEach(k=>(b.data[k]||[]).forEach(r=>{const mm_=/^([^/]+)\/r\//.exec(r.id||'');if(mm_)uids.add(mm_[1])}));uids.delete(UID);S.set.olduids=[...uids];saveCfg();ensureSubs()}
  aud('Backup restored from '+new Date(b.at).toLocaleString()+(mir?' (full rollback)':'')+': '+w+' written, '+d+' removed');RPLAN=null;RESEAL=true;schedIntegrity();render()}
 function bkCard(){const lb=S.set.lastBackup,age=lb?Math.floor((Date.now()-lb)/864e5):null,pl=RPLAN;
  let h=`<div class="card"><h2>Backup &amp; recovery</h2><div class="row"><span>Last backup</span><span class="pill ${lb==null||age>7?'R':age>3?'Y':'G'}">${lb==null?'Never':age==0?'Today':age+' day(s) ago'}</span></div><button class="p" onclick="doBackup()">Download full backup</button><button class="s" style="width:100%;margin-top:8px;padding:12px" onclick="av=true;render();scrollTo(0,0)">Activity log (who changed what)</button><div class="err" id="bk_e"></div>
@@ -938,7 +1083,7 @@ function famMerge(nm){const all=[...FD[nm].flat,...[].concat(...Object.values(FD
 function famSub(uid){if(!DB||!uid||FSUB[uid])return;FSUB[uid]=1;
  FAMS.forEach(nm=>{DB.collection(nm+'/'+uid+'/r').onSnapshot(s=>{if(!s.metadata.fromCache){LIVEN[nm+'@'+uid]=true;if(!LIVE){LIVE=true;stat()}}
   FD[nm].u[uid]=s.docs.map(d=>({...tsFix(d.data()),_id:d.id,_u:uid}));famMerge(nm);if(ADM)schedIntegrity()},e=>console.error(e))})}
-function ensureSubs(){if(!DB||!UID)return;famSub(UID);if(ADM){S.emp.forEach(e=>famSub(e.uid));S.devs.forEach(d=>famSub(d.uid))}}
+function ensureSubs(){if(!DB||!UID)return;famSub(UID);if(ADM){S.emp.forEach(e=>famSub(e.uid));S.devs.forEach(d=>famSub(d.uid));(S.set.olduids||[]).forEach(famSub)}}
 function saveCfg(){const pub={},pri={};Object.keys(S.set).forEach(k=>{(PUBK.includes(k)?pub:pri)[k]=S.set[k]});put('meta/settings',{set:pub});put('cfg/private',{set:pri,cats:S.cats})}
 function seedCanaries(){OWNC.forEach(k=>wr(k+'/_c/x/1',{c:1}));SELFC.forEach(k=>wr(k+'/_c/r/1',{c:1}));ROC.forEach(k=>wr(k+'/_c/x/1',{c:1}));wr('meta/canaries',{v:1,at:Date.now()})}
 function migrate(){if(!ADM||MIGD)return;if(!(LIVE&&LIVEN.products&&CFGP)){setTimeout(migrate,3000);return}MIGD=true;let ch=false;
@@ -1061,7 +1206,7 @@ function submitClose(){if(busy('submitClose'+arguments[0]))return;const c=readC(
 function dem(){const a30=demandAgg(30),a7=demandAgg(7);
  let h=niCard()+srForm()+`<div class="card"><h2>Log customer demand</h2><label for="di">Item requested (pick a product or type any item)</label><input id="di" list="bl" autocomplete="off"><datalist id="bl">${S.prod.filter(isAct).map(p=>`<option value="${esc(p.name)}">${esc(p.code||'')}</option>`).join('')}</datalist><div class="g2"><div><label for="dr">Customers asked</label><input id="dr" type="number" min="1" value="1"></div><div><label for="dq">Approx quantity</label><input id="dq" type="number" min="0"></div></div><div class="err" id="er"></div><button class="p" onclick="addDem()">Save request</button></div>`;
  h+=`<div class="card"><h2>Requests, last 30 days</h2>`+(a30.length?a30.map(d=>{const s=d.req>=S.set.dem2?'R':d.req>=S.set.dem1?'Y':'G';const w=a7.find(x=>x.item.toLowerCase()==d.item.toLowerCase());return `<div class="row"><span>${esc(d.item)}<br><span class="muted">7 days: ${w?w.req:0}</span></span><span class="pill ${s}">${d.req}${s=='R'?' High demand':s=='Y'?' Consider stocking':''}</span></div>`}).join(''):'<div class="muted">No requests logged yet.</div>')+'</div>';return h}
-const APPV='v22';
+const APPV='v23';
 let SRMSG='';
 const srLines=d=>d.ni==2?(d.lines||[]):[{k:'new',name:d.item,brand:'',mrp:d.sr||0,q:1,cat:d.cat||'',unit:d.unit||'Piece'}];
 const pendN=()=>S.demand.filter(d=>d.ni>=1&&!d.st).length;
@@ -1126,7 +1271,7 @@ function addDem(){if(busy('addDem'+arguments[0]))return;const it=$('di').value.t
 function sett(){if(av)return auditV();const f=(k,l,t='number')=>`<label for="s_${k}">${l}</label><input id="s_${k}" type="${t}" min="0" value="${S.set[k]}">`;
  return `<div class="card"><h2>Settings</h2>${f('name','Shop name','text')}${f('xr','Xerox rate per copy (₹)')}${f('payT','Payment mismatch red above (₹)')}${f('xT','Xerox mismatch red above (₹)')}${f('dem1','Demand: consider stocking at (30 days)')}${f('dem2','Demand: high priority at (30 days)')}${f('waMin','WhatsApp bill minimum (₹)')}${f('cash0','Opening cash in drawer, first day (₹)')}${f('cashT','Cash variance red above (₹)')}${f('v1','Stock variance medium from (₹)')}${f('v2','Stock variance high from (₹)')}${f('expD','Expiry alert days (batch-tracked items)')}${f('open','Shop opening time','time')}${f('close','Closing time','time')}${f('grace','Late / early grace (minutes)')}${f('lateN','Late marks per half-day deduction (0 = off)')}${f('demT','Demand entries expected per present day')}${f('inc1','Incentive 100% at control score from')}${f('inc2','Incentive 60% at control score from')}${f('inc3','Incentive 30% at control score from')}${f('prT','Purchase-rate rise alert from (%)')}${f('spT','Unusual sale-price change from (%)')}${f('slowD','Slow stock after (days without sale)')}${f('deadD','Dead stock after (days without sale)')}<label for="s_catl">Product categories (comma se alag). Item code ka prefix badalna ho to Naam:PRE likho, jaise Stationery:STA, Pen:PEN</label><textarea id="s_catl" style="width:100%;box-sizing:border-box;min-height:70px">${esc(((S.set.catl&&S.set.catl.length)?S.set.catl:PC).join(', '))}</textarea><div class="err" id="er"></div><button class="p" onclick="saveSet()">Save settings</button></div>
  <div class="card"><h2>Dukan ki location (attendance)</h2><div class="muted">${SHOP()?'Set hai: '+SHOP().lat+', '+SHOP().lng+' · radius '+SHOP().rad+' m':'Abhi set nahi hai. Google Maps me dukan par long-press karke numbers copy karo.'}</div><label for="sl_ll">Latitude, Longitude</label><input id="sl_ll" placeholder="26.123456, 80.123456" value="${SHOP()?SHOP().lat+', '+SHOP().lng:''}"><label for="sl_r">Radius (meter)</label><input id="sl_r" type="number" inputmode="numeric" value="${SHOP()?SHOP().rad:100}"><div class="err" id="sl_e"></div><button class="p" onclick="saveShopLoc()">Location save karo</button><button class="s" style="width:100%;margin-top:8px;padding:12px" onclick="useHere()">Meri abhi ki location use karo (sirf jab dukan par ho)</button><div class="muted" style="margin-top:8px">Abhi observe mode hai: check-in rokta nahi, sirf Verified / Unverified ka nishaan lagata hai.</div></div>
- ${secCard()}${bkCard()}${syncCard()}<div class="card"><h2>Audit log</h2>${(S.audit||[]).slice(-8).reverse().map(a=>`<div class="row"><span>${esc(a.what)}</span><span class="muted">${new Date(a.at).toLocaleString()}</span></div>`).join('')||'<div class="muted">No actions logged yet.</div>'}</div>`}
+ ${secCard()}${bkCard()}${rrCard()}${syncCard()}<div class="card"><h2>Audit log</h2>${(S.audit||[]).slice(-8).reverse().map(a=>`<div class="row"><span>${esc(a.what)}</span><span class="muted">${new Date(a.at).toLocaleString()}</span></div>`).join('')||'<div class="muted">No actions logged yet.</div>'}</div>`}
 function saveSet(){if(busy('saveSet'+arguments[0]))return;const s=S.set;['name','close','open'].forEach(k=>s[k]=$('s_'+k).value);['xr','payT','xT','dem1','dem2','waMin','cash0','cashT','v1','v2','expD','grace','lateN','demT','inc1','inc2','inc3','prT','spT','slowD','deadD'].forEach(k=>s[k]=n($('s_'+k).value));
  {const seen={};s.catl=$('s_catl').value.split(',').map(x=>x.trim()).filter(x=>{const k=x.split(':')[0].trim().toLowerCase();if(!k||seen[k])return false;seen[k]=1;return true})}
  S.audit=S.audit||[];const au={at:Date.now(),who:'OWNER',what:'Settings changed'};S.audit.push(au);save();saveCfg();put('audit/A'+au.at,au);render();}
