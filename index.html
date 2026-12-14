@@ -305,7 +305,13 @@ const catHasExp=c=>{if(!c)return false;const x=S.set.catx,k=String(c).toLowerCas
 const exD=v=>{v=String(v||'').trim();if(/^\d{4}-\d{2}$/.test(v)){const y=+v.slice(0,4),m=+v.slice(5,7);return v+'-'+String(new Date(y,m,0).getDate()).padStart(2,'0')}return v};
 function allExp(p){const t=today(),B=batches(p).filter(b=>b.rem>0);return B.length>0&&B.every(b=>b.ex&&b.ex<t)}
 const catParse=()=>{const raw=(S.set.catl&&S.set.catl.length)?S.set.catl:PC,names=[],pre={};raw.forEach(x=>{const a=String(x).split(':'),n0=a[0].trim();if(!n0)return;names.push(n0);const q=(a[1]||'').trim().toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,4);if(q)pre[n0.toLowerCase()]=q});return{names,pre}};
-const catSel=(id,l,v,oc)=>{const N=catParse().names,o=(v&&!N.some(x=>x.toLowerCase()==v.toLowerCase()))?[...N,v]:N;return `<div><label for="${id}">${l}</label><select id="${id}" class="f"${oc?` onchange="${oc}"`:''}><option value="">— chuno —</option>${o.map(c=>`<option${v&&c.toLowerCase()==v.toLowerCase()?' selected':''}>${esc(c)}</option>`).join('')}</select></div>`};
+const catSel=(id,l,v,oc)=>{const N=catParse().names,o=(v&&!N.some(x=>x.toLowerCase()==v.toLowerCase()))?[...N,v]:N;return `<div><label for="${id}">${l}</label><select id="${id}" class="f" onchange="if(catPick(this)!==false){${oc||''}}"><option value="">— chuno —</option>${o.map(c=>`<option${v&&c.toLowerCase()==v.toLowerCase()?' selected':''}>${esc(c)}</option>`).join('')}${ADM?'<option value="__new">➕ Nayi category jodo…</option>':''}</select></div>`};
+function catPick(sel){if(sel.value!=='__new')return true;const nm=(prompt('Nayi category ka naam (jaise Hair care):')||'').trim();if(!nm){sel.value='';return false}
+ if(!catParse().names.some(x=>x.toLowerCase()==nm.toLowerCase())){S.set.catl=[...((S.set.catl&&S.set.catl.length)?S.set.catl:PC),nm];saveCfg()}
+ let o=[...sel.options].find(x=>x.value&&x.value.toLowerCase()==nm.toLowerCase());if(!o){o=document.createElement('option');o.textContent=nm;sel.insertBefore(o,sel.querySelector('option[value="__new"]'))}sel.value=o.value||nm;return true}
+function catMig(){if(!ADM||!DB||!LIVE||!CFGP||S.set.catm===2)return;const cur=(S.set.catl&&S.set.catl.length)?S.set.catl:null;
+ if(cur){const have=new Set(cur.map(x=>String(x).split(':')[0].trim().toLowerCase())),add=PC.filter(x=>!have.has(x.split(':')[0].trim().toLowerCase()));if(add.length)S.set.catl=[...cur,...add]}
+ S.set.catm=2;saveCfg()}
 const catPre=c=>catParse().pre[(c||'').toLowerCase()]||((c||'').toUpperCase().replace(/[^A-Z]/g,'').slice(0,3)||'GEN').padEnd(3,'X');
 const nextCode=cat=>{const pre=catPre(cat),re=new RegExp('^'+pre+'-(\\d+)$');let m=0;S.prod.forEach(p=>{const x=(p.code||'').toUpperCase().match(re);if(x)m=Math.max(m,+x[1])});return pre+'-'+String(m+1).padStart(3,'0')};
 const nextPid=()=>'P'+Date.now().toString(36).toUpperCase()+Math.random().toString(36).slice(2,4).toUpperCase();
@@ -475,7 +481,7 @@ function bsTop(){const q=$('bs').value.trim(),g=$('bsg');if(!q){g.hidden=true;g.
   return `<div style="${st}" onpointerdown="bpickT(event,'${p.id}')"><div><b>${bhl(p.name,T)}</b>${fp}</div><div class="muted">${[p.brand,p.code].filter(Boolean).map(esc).join(' · ')}${p.brand||p.code?' · ':''}${inr(p.sr||0)}${own&&f=='G'&&typeof p.stock=='number'?' · Stock '+f2(p.stock):''}</div></div>`}).join('')
   +(num?'':`<div style="${st}" onpointerdown="bcustomT(event)">➕ “${esc(q)}” ko custom item ki tarah jodo <span class="muted">(rate khud likho, stock kam nahi hoga)</span></div>`);g.hidden=false}
 const bfl=()=>{clearTimeout(FLT);FLT=setTimeout(syncFlags,6000)};
-function syncFlags(){if(!ADM||!DB||!LIVE)return;let once=false;try{once=!localStorage.getItem('shop_cat4')}catch(e){}
+function syncFlags(){if(!ADM||!DB||!LIVE)return;catMig();let once=false;try{once=!localStorage.getItem('shop_cat4')}catch(e){}
  const ch=[];S.prod.forEach(p=>{if(typeof p.stock!='number')return;const cur=(p.bt&&allExp(p))?'E':p.stock<=0?'R':p.stock<=p.min?'Y':'';if((p.fl||'')!==cur||once){p.fl=cur;ch.push(p)}});
  ch.slice(0,400).forEach(p=>put('products/'+p.id,p));if(once)try{localStorage.setItem('shop_cat4','1')}catch(e){}}
 function bin(ev){const el=ev.target;if(el.classList.contains('bi')){blink(el,ev.type=='change')}else if(el.classList.contains('bq')||el.classList.contains('br'))bchk(el.closest('.brow'));blive()}
@@ -1216,7 +1222,7 @@ function submitClose(){if(busy('submitClose'+arguments[0]))return;const c=readC(
 function dem(){const a30=demandAgg(30),a7=demandAgg(7);
  let h=niCard()+srForm()+`<div class="card"><h2>Log customer demand</h2><label for="di">Item requested (pick a product or type any item)</label><input id="di" list="bl" autocomplete="off"><datalist id="bl">${S.prod.filter(isAct).map(p=>`<option value="${esc(p.name)}">${esc(p.code||'')}</option>`).join('')}</datalist><div class="g2"><div><label for="dr">Customers asked</label><input id="dr" type="number" min="1" value="1"></div><div><label for="dq">Approx quantity</label><input id="dq" type="number" min="0"></div></div><div class="err" id="er"></div><button class="p" onclick="addDem()">Save request</button></div>`;
  h+=`<div class="card"><h2>Requests, last 30 days</h2>`+(a30.length?a30.map(d=>{const s=d.req>=S.set.dem2?'R':d.req>=S.set.dem1?'Y':'G';const w=a7.find(x=>x.item.toLowerCase()==d.item.toLowerCase());return `<div class="row"><span>${esc(d.item)}<br><span class="muted">7 days: ${w?w.req:0}</span></span><span class="pill ${s}">${d.req}${s=='R'?' High demand':s=='Y'?' Consider stocking':''}</span></div>`}).join(''):'<div class="muted">No requests logged yet.</div>')+'</div>';return h}
-const APPV='v24';
+const APPV='v25';
 let SRMSG='';
 const srLines=d=>d.ni==2?(d.lines||[]):[{k:'new',name:d.item,brand:'',mrp:d.sr||0,q:1,cat:d.cat||'',unit:d.unit||'Piece'}];
 const pendN=()=>S.demand.filter(d=>d.ni>=1&&!d.st).length;
