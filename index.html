@@ -56,7 +56,7 @@ const Q={},FAIL={};let pend=0,LIVE=false;
 function stat(){const e=$('sync');if(!e)return;const f=Object.keys(FAIL).length;e.className='pill '+(f?'R':pend||!LIVE?'Y':'G');e.textContent=f?'Not saved · tap to retry':pend?'Saving…':LIVE?(window.LOCALMODE?'Saved on this device':'Synced'):'Connecting…';e.onclick=f?retry:null}
 function retry(){Object.keys(FAIL).forEach(p=>{const b=FAIL[p];delete FAIL[p];wr(p,b)})}
 function wr(p,o){const b=JSON.parse(JSON.stringify(o));pend++;stat();Q[p]=(Q[p]||Promise.resolve()).then(()=>DB.doc(p).set(b)).then(()=>{delete FAIL[p]},err=>{FAIL[p]=b;(window.FERR=window.FERR||{})[p]=(err&&(err.code||err.message))||'error';console.error(p,err)}).then(()=>{pend--;stat()})}
-const put=(p,o)=>{if(!DB)return;if(p.startsWith('products/')){const{stock,...r}=o;wr(p,r);wr('catalog/'+o.id,{id:o.id,name:o.name,code:o.code,sr:o.sr,unit:o.unit,active:o.active,brand:o.brand||'',cat:o.cat||'',fl:o.fl||'',mrp:o.mrp||0,bt:o.bt?1:0})}else if(p.startsWith('emp/')){wr(p,o);wr('roster/'+o.id,{id:o.id,name:o.name,uid:o.uid,wo:o.wo,ss:o.ss,se:o.se,active:o.active})}else wr(p,o)};
+const put=(p,o)=>{if(!DB)return;if(p.startsWith('products/')){const{stock,...r}=o;wr(p,r);wr('catalog/'+o.id,{id:o.id,name:o.name,code:o.code,sr:o.sr,unit:o.unit,active:o.active,brand:o.brand||'',cat:o.cat||'',fl:o.fl||'',mrp:o.mrp||0,bt:o.bt?1:0,qp:o.qp||[]})}else if(p.startsWith('emp/')){wr(p,o);wr('roster/'+o.id,{id:o.id,name:o.name,uid:o.uid,wo:o.wo,ss:o.ss,se:o.se,active:o.active})}else wr(p,o)};
 function patch(p,part,full){if(!DB)return;const b=JSON.parse(JSON.stringify(part)),fl=JSON.parse(JSON.stringify(full));pend++;stat();Q[p]=(Q[p]||Promise.resolve()).then(()=>DB.doc(p).update(b).catch(()=>DB.doc(p).set(fl))).then(()=>{delete FAIL[p]},err=>{FAIL[p]=fl;console.error(p,err)}).then(()=>{pend--;stat()})}
 const del=p=>{if(DB)DB.doc(p).delete().catch(()=>{})};
 // ---- offline / local mode: used only when the page is opened outside Claude (e.g. downloaded file) ----
@@ -116,7 +116,7 @@ async function billPage(tok){document.title='Bill · Hamar Haat';
  try{firebase.initializeApp(FBCFG);const fs=firebase.firestore();const d=await fs.doc('pubbills/'+tok).get();
   if(!d.exists){c.textContent='Ye bill nahi mila. Kripya link dobara check karein.';return}
   const b=d.data(),sv=Math.round(b.items.reduce((a,i)=>a+((i.m>i.r&&i.m<=i.r*3)?(i.m-i.r)*i.q:0),0)*100)/100,tp=b.trip||40,pl=b.place||'राजगंज',fmt=x=>Number(x).toLocaleString('en-IN',{maximumFractionDigits:2}),when=new Date(b.at).toLocaleString('en-IN',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
-  c.innerHTML='<div class="bh"><h1>'+esc((b.shop||'Hamar Haat').toUpperCase())+'</h1><div>Retail Bill / Cash Memo</div></div><div class="m">Bill no: <b style="color:#111">'+esc(b.no)+'</b><br>Date: '+when+(b.cn?'<br>Customer: '+esc(b.cn):'')+(b.sn?'<br>Served by: '+esc(b.sn):'')+'</div><table style="margin-top:10px"><tr><th>#</th><th>Item</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr>'+b.items.map((i,k)=>'<tr><td>'+(k+1)+'</td><td>'+(i.rt?'↩ Return: ':'')+esc(i.n)+'</td><td class="r">'+i.q+'</td><td class="r">'+((i.m>i.r&&i.m<=i.r*3)?'<s style="color:#94a3b8">'+inrs(i.m)+'</s><br>':'')+inrs(i.r)+((i.m>i.r&&i.m<=i.r*3)?'<div style="color:#15803d;font-size:12px">'+Math.round((i.m-i.r)*100/i.m)+'% off</div>':'')+'</td><td class="r">'+inrs(i.q*i.r)+'</td></tr>').join('')+'</table><div class="tot"><span>'+(b.total<0?'Refund':'Total')+'</span><span>'+inrs(Math.abs(b.total))+'</span></div><div class="m">Paid by: '+((b.pay=='Udhaar'||b.pay=='Other')?'Udhaar (baaki)':esc(b.pay))+'</div><div style="'+(b.total>0?'':'display:none;')+'background:#ecfdf5;border:1.5px solid #10b981;border-radius:12px;padding:12px 14px;margin-top:12px;color:#065f46;line-height:1.7"><div style="font-weight:700;font-size:17px">🎉 आपने इस बिल पर कुल ₹'+fmt(sv+tp)+' बचाए!</div>'+(sv>0?'<div>✅ MRP से कम दाम: ₹'+fmt(sv)+'</div>':'')+'<div>✅ '+esc(pl)+' आने-जाने का भाड़ा: ₹'+tp+'</div><div>✅ आपका क़ीमती समय: कम से कम 2 घंटे</div></div><div class="bh" style="border:0;border-top:2px dashed #cbd5e1;margin:12px 0 0;padding:12px 0 0"><div>Dhanyavaad! Phir aaiye 🙏</div></div><button class="btn g np" onclick="window.print()">Print / Save as PDF</button>';
+  c.innerHTML='<div class="bh"><h1>'+esc((b.shop||'Hamar Haat').toUpperCase())+'</h1><div>Retail Bill / Cash Memo</div></div><div class="m">Bill no: <b style="color:#111">'+esc(b.no)+'</b><br>Date: '+when+(b.cn?'<br>Customer: '+esc(b.cn):'')+(b.sn?'<br>Served by: '+esc(b.sn):'')+'</div><table style="margin-top:10px"><tr><th>#</th><th>Item</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr>'+b.items.map((i,k)=>'<tr><td>'+(k+1)+'</td><td>'+(i.rt?'↩ Return: ':'')+esc(i.n)+(i.pk?'<div style="font-size:12px;color:#64748b">'+esc(i.pk)+'</div>':'')+'</td><td class="r">'+i.q+'</td><td class="r">'+((i.m>i.r&&i.m<=i.r*3)?'<s style="color:#94a3b8">'+inrs(i.m)+'</s><br>':'')+inrs(i.r)+((i.m>i.r&&i.m<=i.r*3)?'<div style="color:#15803d;font-size:12px">'+Math.round((i.m-i.r)*100/i.m)+'% off</div>':'')+'</td><td class="r">'+inrs(i.q*i.r)+'</td></tr>').join('')+'</table><div class="tot"><span>'+(b.total<0?'Refund':'Total')+'</span><span>'+inrs(Math.abs(b.total))+'</span></div><div class="m">Paid by: '+((b.pay=='Udhaar'||b.pay=='Other')?'Udhaar (baaki)':esc(b.pay))+'</div><div style="'+(b.total>0?'':'display:none;')+'background:#ecfdf5;border:1.5px solid #10b981;border-radius:12px;padding:12px 14px;margin-top:12px;color:#065f46;line-height:1.7"><div style="font-weight:700;font-size:17px">🎉 आपने इस बिल पर कुल ₹'+fmt(sv+tp)+' बचाए!</div>'+(sv>0?'<div>✅ MRP से कम दाम: ₹'+fmt(sv)+'</div>':'')+'<div>✅ '+esc(pl)+' आने-जाने का भाड़ा: ₹'+tp+'</div><div>✅ आपका क़ीमती समय: कम से कम 2 घंटे</div></div><div class="bh" style="border:0;border-top:2px dashed #cbd5e1;margin:12px 0 0;padding:12px 0 0"><div>Dhanyavaad! Phir aaiye 🙏</div></div><button class="btn g np" onclick="window.print()">Print / Save as PDF</button>';
   const f=document.createElement('div');f.className='bc np';let R=0;
   f.innerHTML='<b>Hamari service kaisi lagi?</b><div class="m">'+(b.sn?esc(b.sn)+' ko rate karein':'Apna anubhav batayein')+'</div><div class="st" id="stars">'+[1,2,3,4,5].map(n=>'<button data-s="'+n+'" aria-label="'+n+' star">★</button>').join('')+'</div><textarea id="cm" maxlength="300" placeholder="Koi suggestion ya shikayat? (optional)"></textarea><div class="m" id="fm"></div><button class="btn" id="fs">Feedback bhejein</button>';
   c.parentNode.appendChild(f);const fm=document.getElementById('fm');
@@ -248,7 +248,7 @@ const TRIP=40,TRIPPLACE='राजगंज';
 const mrpSv=i=>(i.m>i.r&&i.m<=i.r*3)?Math.round((i.m-i.r)*i.q*100)/100:0;
 const billSv=b=>Math.round((b.items||[]).reduce((a,i)=>a+mrpSv(i),0)*100)/100;
 const waText=b=>{const L='━━━━━━━━━━━━━━',dt=new Date(b.at||Date.now()).toLocaleString('en-IN',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}),f=x=>Math.round(x*100)/100,sv=b.total>0?billSv(b):0,isRet=(b.items||[]).some(i=>i.rt),ud=b.total>0&&(b.pay=='Udhaar'||b.pay=='Other');
- const line=(i,k)=>i.rt?`${k+1}. ↩ Return: ${i.n}\n    ${-i.q} × ₹${f(i.r)} = *−₹${f(-i.q*i.r)}*`:`${k+1}. ${i.n}\n    `+(mrpSv(i)>0?`MRP ~₹${f(i.m)}~ → ₹${f(i.r)} × ${i.q} = *₹${f(i.q*i.r)}*`:`${i.q} × ₹${f(i.r)} = *₹${f(i.q*i.r)}*`);
+ const line=(i,k)=>i.rt?`${k+1}. ↩ Return: ${i.n}\n    ${-i.q} × ₹${f(i.r)} = *−₹${f(-i.q*i.r)}*`:`${k+1}. ${i.n}\n    `+(mrpSv(i)>0?`MRP ~₹${f(i.m)}~ → ₹${f(i.r)} × ${i.q} = *₹${f(i.q*i.r)}*`:`${i.q} × ₹${f(i.r)} = *₹${f(i.q*i.r)}*`)+(i.pk?`\n    _${i.pk}_`:'');
  const tl=b.total<0?`*REFUND: ₹${f(-b.total)}*`:(isRet&&b.total==0)?'*EXCHANGE (barabar): ₹0*':`*TOTAL: ₹${f(b.total)}*`,pl=b.total<0?'💳 Refund: '+b.pay:ud?'📒 Udhaar (baaki)':(isRet&&b.total==0)?'':'💳 Paid by: '+b.pay;
  return `*${SHOPN().toUpperCase()}*\n_Retail Bill_\n${L}\n🧾 *Bill no:* ${b.no}\n📅 ${dt}\n`+(b.cn?`👤 ${b.cn}\n`:'')+(b.ret?`↩ Purane bill ${b.ret.ofNo} ka return / exchange\n`:'')+`${L}\n`+b.items.map(line).join('\n')+`\n${L}\n${tl}\n${pl?pl+'\n':''}${L}\n`
  +(b.total>0?`🎉 *आपकी बचत*\n`+(sv>0?`✅ MRP से कम दाम: *₹${f(sv)}*\n`:'')+`✅ ${TRIPPLACE} आने-जाने का भाड़ा: *₹${TRIP}*\n✅ आपका क़ीमती समय: *कम से कम 2 घंटे*\n👉 *कुल बचत: ₹${f(sv+TRIP)} + 2 घंटे*\n${L}\n`:'')+`🙏 Dhanyavaad! Phir aaiye.\n`+(b.tok?`\n📄 Poora bill dekhein / print karein aur hamari service ko ⭐ rate karein:\n${billUrl(b)}`:'')};
@@ -256,8 +256,8 @@ const waLink=b=>'https://wa.me/'+waNum(b.ph)+'?text='+encodeURIComponent(waText(
 const waA=(b,c,t)=>`<a class="${c}" href="${waLink(b)}" target="_blank" rel="noopener" onclick="setTimeout(()=>markSent('${b.id}'),400)">${t}</a>`;
 const pendingWA=()=>S.bills.filter(b=>b.d==today()&&b.total>=S.set.waMin&&!b.sent&&!b.skip&&!b.void).length;
 function markSent(id){const b=S.bills.find(x=>x.id==id);if(!b)return;b.sent=Date.now();patch(ph('bills',b),{sent:b.sent},b);render()}
-const billRow=(p,nm,q,r)=>`<div class="brow"${p?` data-pid="${p.id}"`:''}><div style="display:flex;gap:6px;align-items:center"><input class="bi" style="flex:1;min-width:0" value="${esc(nm||'')}"${p?' readonly':''} placeholder="Item" aria-label="Item"><button type="button" class="s" style="padding:6px 12px" onclick="bstep(this,-1)">−</button><input class="bq" type="number" inputmode="decimal" min="0" value="${q??1}" style="width:56px;text-align:center" aria-label="Qty"><button type="button" class="s" style="padding:6px 12px" onclick="bstep(this,1)">+</button><input class="br" type="number" inputmode="decimal" min="0" value="${r??''}" style="width:78px" aria-label="Rate"><button type="button" class="s" style="padding:6px 10px" onclick="brm(this)">✕</button></div><div class="muted bh" style="margin:2px 0 10px"></div></div>`;
-function readBill(){const items=[...document.querySelectorAll('#lines .brow')].map(r=>{const pid=r.dataset.pid,p=pid&&S.prod.find(x=>x.id==pid),rt=r.dataset.rt,o={n:r.querySelector('.bi').value.trim()||'Item',q:n(r.querySelector('.bq').value)*(rt?-1:1),r:n(r.querySelector('.br').value)};if(pid)o.pid=pid;if(rt){o.rt=1;o.rs=r.dataset.rs;o.ofl=+r.dataset.ofl}else if(p&&p.mrp>0)o.m=p.mrp;return o}).filter(i=>i.q!=0&&i.r>0);return{items,total:Math.round(items.reduce((a,i)=>a+i.q*i.r,0)*100)/100}}
+const billRow=(p,nm,q,r)=>`<div class="brow"${p?` data-pid="${p.id}"`:''}><div style="display:flex;gap:6px;align-items:center"><input class="bi" style="flex:1;min-width:0" value="${esc(nm||'')}"${p?' readonly':''} placeholder="Item" aria-label="Item"><button type="button" class="s" style="padding:6px 12px" onclick="bstep(this,-1)">−</button><input class="bq" type="number" inputmode="decimal" min="0" value="${q??1}" style="width:56px;text-align:center" aria-label="Qty"><button type="button" class="s" style="padding:6px 12px" onclick="bstep(this,1)">+</button><input class="br" type="number" inputmode="decimal" min="0" value="${r??''}" style="width:78px" aria-label="Rate"${p&&!ADM?' readonly':''}><button type="button" class="s" style="padding:6px 10px" onclick="brm(this)">✕</button></div><div class="muted bh" style="margin:2px 0 10px"></div></div>`;
+function readBill(){const items=[...document.querySelectorAll('#lines .brow')].map(r=>{const pid=r.dataset.pid,p=pid&&S.prod.find(x=>x.id==pid),rt=r.dataset.rt,o={n:r.querySelector('.bi').value.trim()||'Item',q:n(r.querySelector('.bq').value)*(rt?-1:1),r:n(r.querySelector('.br').value)};if(pid)o.pid=pid;if(rt){o.rt=1;o.rs=r.dataset.rs;o.ofl=+r.dataset.ofl}else{if(p&&p.mrp>0)o.m=p.mrp;if(r.dataset.pk)o.pk=r.dataset.pk}return o}).filter(i=>i.q!=0&&i.r>0);return{items,total:Math.round(items.reduce((a,i)=>a+i.q*i.r,0)*100)/100}}
 function blive(){if(!$('bt'))return;const t=readBill().total,pay=$('bm').value,need=t>=S.set.waMin,ud=pay=='Other'&&t>0,hasRet=!!document.querySelector('#lines .brow[data-rt]'),gv=n(($('bcg')||{}).value);
  $('btot').textContent=inr(t);$('bempty').style.display=document.querySelector('#lines .brow')?'none':'';
  $('bcust').hidden=!(need||ud);$('bph').style.display=need?'':'none';$('bskip').style.display=need?'':'none';$('bnl').textContent=ud?'Customer ka naam (Other = udhaar, zaroori)':'Customer ka naam (optional)';
@@ -303,7 +303,7 @@ function bdOpen(id){const b=S.bills.find(x=>x.id==id);if(!b)return;let o=documen
  <div class="row"><span>Payment</span><span>${b.total<0?'Refund: ':''}${esc(payLbl(b))}${(b.pay=='Other'||b.pay=='Udhaar')&&b.total>0?' (baaki)':''}</span></div>
  ${isRet?`<div class="row"><span>Return / exchange</span><span>Purana bill ${esc(b.ret.ofNo)}</span></div>`:''}
  <div style="margin-top:10px"><b>Items</b></div>
- ${(b.items||[]).map(i=>`<div class="row"${i.rt?' style="background:#fee2e233"':''}><span>${i.rt?'↩ Return: ':''}${esc(i.n)}<br><span class="muted">${Math.abs(i.q)} × ${inr(i.r)}${i.m>i.r?' · MRP '+inr(i.m):''}${i.rt?' · '+esc(RSN[i.rs]||''):''}${!i.pid?' · stock se nahi juda':''}</span></span><b>${i.rt?'−':''}${inr(f2(Math.abs(i.q)*i.r))}</b></div>`).join('')}
+ ${(b.items||[]).map(i=>`<div class="row"${i.rt?' style="background:#fee2e233"':''}><span>${i.rt?'↩ Return: ':''}${esc(i.n)}<br><span class="muted">${Math.abs(i.q)} × ${inr(i.r)}${i.pk?' · '+esc(i.pk):''}${i.m>i.r?' · MRP '+inr(i.m):''}${i.rt?' · '+esc(RSN[i.rs]||''):''}${!i.pid?' · stock se nahi juda':''}</span></span><b>${i.rt?'−':''}${inr(f2(Math.abs(i.q)*i.r))}</b></div>`).join('')}
  <div class="row"><span><b>${b.total<0?'Refund':'Total'}</b></span><b style="font-size:1.2em">${inr(Math.abs(b.total))}</b></div>
  ${sv>0&&b.total>0?`<div class="muted">Customer ki bachat (MRP se): ${inr(sv)}</div>`:''}
  ${kids.length?'<div style="margin-top:10px"><b>Is bill par return</b></div>'+kids.map(k=>`<div class="row"><span>${esc(k.no)}<br><span class="muted">${esc(itemSum(k))}</span></span><b>${k.total<0?'Refund '+inr(-k.total):k.total==0?'Exchange':'+'+inr(k.total)}</b></div>`).join(''):''}
@@ -317,7 +317,7 @@ function saveQuick(){if(busy('saveQuick'+arguments[0]))return;const a=Math.round
 // ---- returns / exchange (policy: days, staff refund limit, non-returnable categories) ----
 let RET=null,RETOF=null;
 const RSN={ex:'Exchange',pn:'Pasand nahi aaya',kharab:'Kharab nikla'};
-const CATNR_DEF=['cosmetics','hair care','body care','jewellery','hair accessories'];
+const CATNR_DEF=['cosmetics','hair care','body care','jewellery','hair accessories','earrings','rings','necklaces','necklace sets','bangles','bracelets','hair clips & clutchers','scrunchies & hairbands','bun / juda accessories'];
 const catNR=c=>{if(!c)return false;const x=S.set.catnr,k=String(c).toLowerCase();return Array.isArray(x)?x.some(y=>String(y).toLowerCase()==k):CATNR_DEF.includes(k)};
 const retDays=()=>(S.set.retDays===undefined||S.set.retDays==='')?2:n(S.set.retDays),refMax=()=>(S.set.refMax===undefined||S.set.refMax==='')?100:n(S.set.refMax);
 const daysAgo=d=>Math.round((new Date(today())-new Date(d))/864e5);
@@ -351,6 +351,63 @@ function retCard(){const from=dstr(new Date(Date.now()-6*864e5)),f30=dstr(new Da
   +(D.length?`<div style="margin-top:10px"><b>Kharab maal (30 din)</b><div class="muted">Nuksaan (cost par): ${inr(dl)}. Ye maal stock me wapas nahi judta. Supplier ko wapas karne ke liye alag rakho.</div>`+D.slice(0,8).map(x=>`<div class="row"><span>${esc(x.d)} · ${esc(x.n)} ×${x.q}<br><span class="muted">${esc(x.bn)} · ${esc(x.by)}</span></span><b>${inr(x.loss)}</b></div>`).join('')+'</div>':'')+'</div>'}
 function saveRetRules(){const d=n($('rt_d').value),m=n($('rt_m').value);if(d<0||d>30)return $('rt_e').textContent='Din 0 se 30 ke beech rakho.';if(m<0||m>100000)return $('rt_e').textContent='Refund limit sahi likho.';
  S.set.retDays=Math.round(d);S.set.refMax=Math.round(m);S.set.catnr=[...document.querySelectorAll('#s_catnr .catnr:checked')].map(x=>x.value);saveCfg();aud('Return rules changed');render()}
+// ---- quantity-based rates ("5 ka ₹460"): cheapest way to make up any quantity from the packs ----
+const rd2=x=>Math.round(x*100)/100;
+function priceFor(p,q){const sr=n(p.sr);if(!(q>0))return{total:0,parts:[]};const tiers=(Array.isArray(p.qp)?p.qp:[]).filter(x=>x&&x.q>=2&&x.t>0);
+ if(!tiers.length||q!==Math.floor(q)||q>1000)return{total:rd2(sr*q),parts:[{q,t:rd2(sr*q),c:1,base:1}]};
+ const opts=[{q:1,t:sr,base:1},...tiers],best=new Array(q+1).fill(Infinity),from=new Array(q+1).fill(0);best[0]=0;
+ for(let i=1;i<=q;i++)for(let k=0;k<opts.length;k++){const o=opts[k];if(o.q<=i&&best[i-o.q]+o.t<best[i]-1e-9){best[i]=best[i-o.q]+o.t;from[i]=k}}
+ const cnt={};let i=q;while(i>0){const k=from[i];cnt[k]=(cnt[k]||0)+1;i-=opts[k].q}
+ return{total:rd2(best[q]),parts:Object.keys(cnt).map(k=>({q:opts[k].q,t:opts[k].t,c:cnt[k],base:!!opts[k].base})).sort((a,b)=>b.q-a.q)}}
+const packNote=(p,q)=>{if(!(p.qp&&p.qp.length)||!(q>=2))return '';const r=priceFor(p,q);return r.parts.some(x=>!x.base)?r.parts.map(x=>(x.c>1?x.c+' × ':'')+x.q+' ka ₹'+x.t).join(' + '):''};
+function bprice(row){if(row.dataset.rt||row.dataset.man)return;const pid=row.dataset.pid,p=pid&&S.prod.find(x=>x.id==pid);if(!p)return;const q=n(row.querySelector('.bq').value);if(!(q>0))return;
+ const r=priceFor(p,q);row.querySelector('.br').value=String(Math.round(r.total/q*10000)/10000);row.dataset.pk=packNote(p,q)}
+let QPERR='';
+function readQp(){QPERR='';const sr=n($('f_sr').value),mrp=n($('f_mrp').value),out=[];
+ for(let i=0;i<4;i++){const q=n($('f_qq'+i).value),t=n($('f_qt'+i).value);if(!q&&!t)continue;
+  if(!(q>=2)||q!==Math.floor(q)||!(t>0)){QPERR='Quantity rate: matra 2 ya zyada poori sankhya ho, aur kul daam likho.';return []}
+  if(out.some(x=>x.q==q)){QPERR='Quantity rate me ek matra ('+q+') do baar likhi hai.';return []}
+  if(t/q>sr+1e-9){QPERR=q+' ka rate per piece ₹'+rd2(t/q)+' aata hai, jo 1 piece ke rate (₹'+sr+') se zyada hai.';return []}
+  if(mrp>0&&t>mrp*q+1e-9){QPERR=q+' ka kul daam MRP se upar hai.';return []}out.push({q,t:rd2(t)})}
+ out.sort((a,b)=>a.q-b.q);for(let i=1;i<out.length;i++)if(out[i].t/out[i].q>out[i-1].t/out[i-1].q+1e-9){QPERR=out[i].q+' ka per piece rate chhote pack se zyada hai. Bada pack mehnga nahi hona chahiye.';return []}return out}
+function qpHint(){const el=$('f_qph');if(!el)return;const sr=n($('f_sr').value),pr=n($('f_pr').value),L=[];for(let i=0;i<4;i++){const q=n($('f_qq'+i).value),t=n($('f_qt'+i).value);if(q>=2&&t>0){const pp=t/q;L.push(q+' ka ₹'+t+' = ₹'+rd2(pp)+'/piece'+(pr>0?' · munafa '+Math.round((pp-pr)/pp*100)+'%':'')+(pp<pr?' ⚠ cost se kam':''))}}
+ el.innerHTML=(sr>0&&pr>0?'1 ka ₹'+sr+' · munafa '+Math.round((sr-pr)/sr*100)+'%<br>':'')+L.join('<br>')}
+const qpBlock=p=>{const qp=p.qp||[];return `<div style="border:1px solid #8884;border-radius:10px;padding:10px;margin:10px 0"><b>Quantity ke hisaab se rate (zaroori nahi)</b><div class="muted">Upar "Sale rate" 1 piece ka hai. Yahan "2 ka ₹190", "5 ka ₹460" jaise <b>kul daam</b> bharo. Bill me quantity ke hisaab se apne aap lagega (pack milakar sabse sasta). Staff rate badal nahi sakta.</div>`+[0,1,2,3].map(i=>`<div class="g2" style="margin-top:6px"><input id="f_qq${i}" type="number" inputmode="numeric" min="2" placeholder="Matra (jaise 2)" value="${qp[i]?qp[i].q:''}" oninput="qpHint()"><input id="f_qt${i}" type="number" inputmode="decimal" min="0" placeholder="Kul daam ₹" value="${qp[i]?qp[i].t:''}" oninput="qpHint()"></div>`).join('')+'<div class="muted" id="f_qph" style="margin-top:6px"></div></div>'};
+// ---- bulk edit (category / rate / MRP for many products) ----
+let BE=null;
+function beOpen(){BE={cat:'',q:'',sel:{}};let o=document.getElementById('bem');if(!o){o=document.createElement('div');o.id='bem';o.style.cssText='position:fixed;inset:0;z-index:70;background:var(--bg);overflow-y:auto;padding:12px';document.body.appendChild(o)}beDraw()}
+function beClose(){const o=document.getElementById('bem');if(o)o.remove();BE=null}
+const beFiltered=()=>{const q=bnorm(BE.q);return S.prod.filter(p=>isAct(p)&&(!BE.cat||(p.cat||'')==BE.cat)&&(!q||bnorm(p.name+' '+(p.code||'')+' '+(p.brand||'')).includes(q))).slice(0,300)};
+function beDraw(){const o=document.getElementById('bem');if(!o)return;const cats=uniq([...catParse().names,...S.prod.map(p=>p.cat).filter(Boolean)]);
+ o.innerHTML=`<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Bulk edit</h2><button class="s" style="padding:6px 14px" onclick="beClose()">✕</button></div><div class="muted" style="margin:6px 0">1) Items chuno  2) Kya badalna hai bharo  3) Preview dekhkar Lagu karo.</div>
+ <div class="g2"><div><label>Category filter</label><select class="f" onchange="BE.cat=this.value;beList()"><option value="">Sab</option>${cats.map(c=>`<option>${esc(c)}</option>`).join('')}</select></div><div><label>Naam / code se dhoondho</label><input oninput="BE.q=this.value;beList()" autocomplete="off"></div></div>
+ <div style="display:flex;gap:8px;margin:8px 0;align-items:center"><button class="s" style="padding:6px 12px" onclick="beAll(true)">Sab chuno</button><button class="s" style="padding:6px 12px" onclick="beAll(false)">Sab hatao</button><span class="muted" id="be_cnt"></span></div>
+ <div id="be_list" style="max-height:38vh;overflow-y:auto;border:1px solid #8884;border-radius:10px"></div>
+ <div style="margin-top:12px"><b>Kya badalna hai</b></div>
+ <label for="be_cat">Nayi category (khali = badlo mat)</label><select id="be_cat" class="f"><option value="">— badlo mat —</option>${catParse().names.map(c=>`<option>${esc(c)}</option>`).join('')}</select>
+ <div class="g2"><div><label for="be_mode">Bikri rate</label><select id="be_mode" class="f" onchange="beMode()"><option value="">Badlo mat</option><option value="set">Seedha naya rate (₹)</option><option value="pct">% se badhao / ghatao</option><option value="add">₹ se badhao / ghatao</option></select></div><div><label for="be_val" id="be_vl">Number</label><input id="be_val" type="number" inputmode="decimal" step="any" disabled></div></div>
+ <div class="g2"><div><label for="be_rnd">Round karo</label><select id="be_rnd" class="f"><option value="0">Nahi</option><option value="1">₹1 tak</option><option value="5">₹5 tak</option><option value="10">₹10 tak</option></select></div><div><label for="be_mrp">MRP set karo (khali = badlo mat)</label><input id="be_mrp" type="number" inputmode="decimal" min="0"></div></div>
+ <div class="err" id="be_er"></div><button class="s" style="width:100%;padding:12px" onclick="bePrev()">Preview dekho</button><div id="be_prev"></div></div>`;beList()}
+function beCnt(){const e=document.getElementById('be_cnt');if(e)e.textContent=Object.keys(BE.sel).filter(k=>BE.sel[k]).length+' chune hue'}
+function beList(){const el=document.getElementById('be_list');if(!el)return;const L=beFiltered();el.innerHTML=L.length?L.map(p=>`<label class="row" style="display:flex;gap:8px;align-items:center;padding:8px;margin:0"><input type="checkbox" style="width:auto" ${BE.sel[p.id]?'checked':''} onchange="BE.sel['${p.id}']=this.checked;beCnt()"><span style="flex:1"><b>${esc(p.name)}</b><br><span class="muted">${esc(p.code||'–')} · ${esc(p.cat||'–')} · cost ${inr(p.pr||0)} · rate ${inr(p.sr||0)}</span></span></label>`).join(''):'<div class="muted" style="padding:10px">Koi item nahi mila.</div>';beCnt()}
+function beAll(v){beFiltered().forEach(p=>{BE.sel[p.id]=v});beList()}
+function beMode(){const m=$('be_mode').value,i=$('be_val');i.disabled=!m;$('be_vl').textContent=m=='set'?'Naya rate (₹)':m=='pct'?'% (ghatane ke liye minus, jaise -10)':m=='add'?'₹ (ghatane ke liye minus)':'Number'}
+function beCalc(){const sel=S.prod.filter(p=>BE.sel[p.id]),cat=$('be_cat').value,mode=$('be_mode').value,v=n($('be_val').value),rd=n($('be_rnd').value),mrp=$('be_mrp').value.trim()===''?null:n($('be_mrp').value);
+ return{sel,cat,mode,v,rd,mrp,rows:sel.map(p=>{let r=p.sr;if(mode=='set')r=v;else if(mode=='pct')r=p.sr*(1+v/100);else if(mode=='add')r=p.sr+v;if(mode&&rd>0)r=Math.round(r/rd)*rd;r=rd2(r);const nm=mrp!=null?mrp:p.mrp,w=[];
+  if(mode&&r<=0)w.push('rate 0 ya kam');if(nm>0&&r>nm)w.push('MRP se upar');if(mode&&p.pr>0&&r<p.pr)w.push('cost se kam');if(mode&&p.qp&&p.qp.some(x=>x.t/x.q>r+1e-9))w.push('pack rate dobara dekho');return{p,r,nm,w,bad:w.includes('rate 0 ya kam')||w.includes('MRP se upar')}})}}
+function bePrev(){const E=m=>{$('be_er').textContent=m},c=beCalc();E('');if(!c.sel.length)return E('Pehle kam se kam ek item chuno.');if(c.mode&&!(c.mode=='add'&&c.v==0)&&$('be_val').value.trim()==='')return E('Rate badalne ke liye number likho.');
+ if(!c.cat&&!c.mode&&c.mrp==null)return E('Kuch badalne ke liye bharo: category, rate ya MRP.');
+ const bad=c.rows.filter(r=>r.bad).length;
+ $('be_prev').innerHTML=`<div style="margin-top:12px"><b>Preview (${c.rows.length} item)</b></div><div style="max-height:34vh;overflow-y:auto;border:1px solid #8884;border-radius:10px">`+c.rows.slice(0,200).map(r=>`<div class="row" style="padding:8px"><span><b>${esc(r.p.name)}</b><br><span class="muted">${c.cat?esc(r.p.cat||'–')+' → '+esc(c.cat)+' · ':''}${c.mode?'rate '+inr(r.p.sr)+' → <b>'+inr(r.r)+'</b>':''}${c.mrp!=null?' · MRP '+inr(r.p.mrp||0)+' → '+inr(r.nm):''}</span>${r.w.length?`<br><span style="color:${r.bad?'var(--r)':'#b45309'};font-size:.85em">⚠ ${esc(r.w.join(', '))}</span>`:''}</span></div>`).join('')+`</div>${bad?`<div class="err" style="margin-top:8px">${bad} item me galti hai (laal). Unhe theek karo ya list se hatao.</div>`:''}<button class="p" style="margin-top:8px" ${bad?'disabled style="opacity:.5"':''} onclick="beApply()">Lagu karo (${c.rows.length} item)</button>`}
+function beApply(){const c=beCalc();if(!c.sel.length||c.rows.some(r=>r.bad))return;const warn=c.rows.filter(r=>r.w.includes('cost se kam')).length;if(warn&&!confirm(warn+' item me naya rate cost se kam hai. Phir bhi lagu karein?'))return;
+ const now=Date.now();c.rows.forEach(r=>{const p=r.p,old={sr:p.sr,mrp:p.mrp},pcs={};if(c.cat)p.cat=c.cat;if(c.mode&&r.r!=p.sr){pcs.sr=[p.sr,r.r];p.sr=r.r}if(c.mrp!=null&&r.nm!=p.mrp){pcs.mrp=[p.mrp,r.nm];p.mrp=r.nm}p.ud=now;
+  slogAdd(p,'edit',0,'Bulk edit'+(c.cat?' · category → '+c.cat:'')+(pcs.sr?' · rate '+old.sr+' → '+p.sr:'')+(pcs.mrp?' · MRP '+old.mrp+' → '+p.mrp:''),Object.keys(pcs).length?{pc:pcs}:undefined);put('products/'+p.id,p)});
+ const au={at:now,who:'OWNER',what:'Bulk edit: '+c.rows.length+' items'+(c.cat?' · category → '+c.cat:'')+(c.mode?' · rate '+({set:'= '+c.v,pct:c.v+'%',add:'+'+c.v}[c.mode]):'')+(c.mrp!=null?' · MRP '+c.mrp:'')};S.audit=S.audit||[];S.audit.push(au);put('audit/A'+au.at,au);
+ const n_=c.rows.length;beClose();render();alert(n_+' items badal gaye.')}
+// ---- reorder list: fast sellers that are running out ----
+function reorderCard(){const lim=Date.now()-30*864e5,sold={};S.slog.forEach(l=>{if(l.type=='sale'&&!l.dmg&&l.at>=lim)sold[l.pid]=(sold[l.pid]||0)-l.qty});
+ const L=S.prod.filter(p=>isAct(p)&&typeof p.stock=='number'&&(sold[p.id]||0)>=5).map(p=>({p,s:sold[p.id],cov:p.stock/(sold[p.id]/30)})).filter(x=>x.cov<=10).sort((a,b)=>a.cov-b.cov).slice(0,8);
+ if(!L.length)return '';return `<div class="card"><h2>Dobara mangwao</h2><div class="muted">Tez bikne wale items jinka maal lagbhag 10 din me khatam ho jayega (pichhle 30 din ke hisaab se).</div>`+L.map(x=>`<div class="row"><span>${esc(x.p.name)}<br><span class="muted">30 din me ${f2(x.s)} bike · stock ${f2(x.p.stock)} · ${x.p.stock<=0?'khatam':'~'+Math.max(1,Math.round(x.cov))+' din ka maal'}</span></span>${x.p.stock<=0?'<span class="pill R">Khatam</span>':'<span class="pill Y">Jaldi</span>'}</div>`).join('')+'</div>'}
 function saveBill(){if(busy('saveBill'+arguments[0]))return;const{items,total}=readBill(),ph=$('bp').value,skip=$('bk').checked,e=[];
  if(!items.length)e.push('Kam se kam ek item jodo (rate ke saath).');if($('bm').value=='Other'&&total>0&&!$('bn').value.trim())e.push('Other = udhaar hai, isliye customer ka naam likho.');
  const rets=items.filter(i=>i.rt),ob=(rets.length&&RETOF)?S.bills.find(x=>x.id==RETOF.id):null;
@@ -363,16 +420,16 @@ function saveBill(){if(busy('saveBill'+arguments[0]))return;const{items,total}=r
  const b={id:'B'+Date.now(),no:'B'+today().replace(/-/g,'').slice(2)+'-'+p2(now.getHours())+p2(now.getMinutes())+p2(now.getSeconds()),d:today(),at:Date.now(),cn:$('bn').value.trim(),ph:waNum(ph),items,total,pay:$('bm').value,by:WHO()};
  if(skip&&total>=S.set.waMin)b.skip=true;
  if(rets.length&&ob)b.ret={of:ob.id,ofNo:ob.no};
- items.forEach(i=>{const p=i.pid&&S.prod.find(x=>x.id==i.pid);if(p&&p.sr)i.lp=p.sr});
+ items.forEach(i=>{const p=i.pid&&S.prod.find(x=>x.id==i.pid);if(p&&p.sr&&!i.rt)i.lp=(p.qp&&p.qp.length&&i.q>0)?Math.round(priceFor(p,i.q).total/i.q*10000)/10000:p.sr});
  const sh=items.filter(i=>{const p=i.pid&&S.prod.find(x=>x.id==i.pid);return p&&(ADM||!DB)&&i.q>p.stock});if(sh.length&&!confirm('Stock looks short for: '+sh.map(i=>i.n).join(', ')+'. Save the bill anyway?'))return;
  b.items.filter(i=>i.pid).forEach(i=>{const p=S.prod.find(x=>x.id==i.pid);if(!p)return;slogAdd(p,'sale',-i.q,(i.rt?'Return ':'Bill ')+b.no,{bill:b.id});if(i.rt&&i.rs=='kharab')slogAdd(p,'sale',i.q,'Kharab maal (customer return) '+b.no,{bill:b.id,dmg:1})});
  if(!b.skip){b.tok=[...crypto.getRandomValues(new Uint8Array(12))].map(x=>x.toString(16).padStart(2,'0')).join('');const me=myEmp&&myEmp();
-  wr('pubbills/'+b.tok,{tok:b.tok,shop:SHOPN(),no:b.no,d:b.d,at:b.at,cn:b.cn||'',items:b.items.map(i=>({n:i.n,q:i.q,r:i.r,m:i.m||0,rt:i.rt?1:0})),trip:TRIP,place:TRIPPLACE,total:b.total,pay:b.pay,by:b.by,sn:me?me.name:(ADM?'Owner':'')})}
+  wr('pubbills/'+b.tok,{tok:b.tok,shop:SHOPN(),no:b.no,d:b.d,at:b.at,cn:b.cn||'',items:b.items.map(i=>({n:i.n,q:i.q,r:i.r,m:i.m||0,rt:i.rt?1:0,pk:i.pk||''})),trip:TRIP,place:TRIPPLACE,total:b.total,pay:b.pay,by:b.by,sn:me?me.name:(ADM?'Owner':'')})}
  b.u=UID;S.bills.push(b);lastBill=b.id;RETOF=null;save();put('bills/'+UID+'/r/'+b.id,b);render()}
 // ---- inventory module ----
 let bav=false,pfTpl=null,pf=null,pv=null,pq='',pc='',ps='active';
 const UN=['Piece','Pack','Box','Dozen','Set','Kg','g','Litre','ml'];
-const PC=['Stationery:STA','Xerox / Printing:XER','Cold / Dairy:COL','Grocery:GRO','Cosmetics:COS','Hair care:HAI','Body care:BOD','Jewellery:JWL','Hair accessories:HAC','Gifts:GIF','Toys:TOY','Other:OTH'];
+const PC=['Stationery:STA','Xerox / Printing:XER','Cold / Dairy:COL','Grocery:GRO','Cosmetics:COS','Hair care:HAI','Body care:BOD','Earrings:EAR','Rings:RNG','Necklaces:NEC','Necklace Sets:SET','Bangles:BNG','Bracelets:BRC','Hair Clips & Clutchers:CLP','Scrunchies & Hairbands:SCR','Bun / Juda Accessories:JUD','Gifts:GIF','Toys:TOY','Other:OTH'];
 const TL={created:'Created',opening:'Opening stock',purchase:'Purchase',adjust:'Other stock in',sale:'Sale',damage:'Damage',out:'Other stock out',return:'Customer return',count:'Physical count',correction:'Count correction',edit:'Edited',deactivate:'Deactivated',activate:'Activated'};
 const uniq=a=>[...new Set(a.filter(Boolean))];
 const isAct=p=>p.active!==false;
@@ -385,9 +442,10 @@ const catSel=(id,l,v,oc)=>{const N=catParse().names,o=(v&&!N.some(x=>x.toLowerCa
 function catPick(sel){if(sel.value!=='__new')return true;const nm=(prompt('Nayi category ka naam (jaise Hair care):')||'').trim();if(!nm){sel.value='';return false}
  if(!catParse().names.some(x=>x.toLowerCase()==nm.toLowerCase())){S.set.catl=[...((S.set.catl&&S.set.catl.length)?S.set.catl:PC),nm];saveCfg()}
  let o=[...sel.options].find(x=>x.value&&x.value.toLowerCase()==nm.toLowerCase());if(!o){o=document.createElement('option');o.textContent=nm;sel.insertBefore(o,sel.querySelector('option[value="__new"]'))}sel.value=o.value||nm;return true}
-function catMig(){if(!ADM||!DB||!LIVE||!CFGP||S.set.catm===2)return;const cur=(S.set.catl&&S.set.catl.length)?S.set.catl:null;
+function catMig(){if(!ADM||!DB||!LIVE||!CFGP||S.set.catm>=3)return;const cur=(S.set.catl&&S.set.catl.length)?S.set.catl:null;
  if(cur){const have=new Set(cur.map(x=>String(x).split(':')[0].trim().toLowerCase())),add=PC.filter(x=>!have.has(x.split(':')[0].trim().toLowerCase()));if(add.length)S.set.catl=[...cur,...add]}
- S.set.catm=2;saveCfg()}
+ if(Array.isArray(S.set.catnr)){const hv=new Set(S.set.catnr.map(x=>String(x).toLowerCase())),ad=['Earrings','Rings','Necklaces','Necklace Sets','Bangles','Bracelets','Hair Clips & Clutchers','Scrunchies & Hairbands','Bun / Juda Accessories'].filter(x=>!hv.has(x.toLowerCase()));if(ad.length)S.set.catnr=[...S.set.catnr,...ad]}
+ S.set.catm=3;saveCfg()}
 const catPre=c=>catParse().pre[(c||'').toLowerCase()]||((c||'').toUpperCase().replace(/[^A-Z]/g,'').slice(0,3)||'GEN').padEnd(3,'X');
 const nextCode=cat=>{const pre=catPre(cat),re=new RegExp('^'+pre+'-(\\d+)$');let m=0;S.prod.forEach(p=>{const x=(p.code||'').toUpperCase().match(re);if(x)m=Math.max(m,+x[1])});return pre+'-'+String(m+1).padStart(3,'0')};
 const nextPid=()=>'P'+Date.now().toString(36).toUpperCase()+Math.random().toString(36).slice(2,4).toUpperCase();
@@ -414,9 +472,9 @@ function stockV(){
  if(rv)return recon();
  if(pf)return pform();
  if(pv){const p=S.prod.find(x=>x.id==pv);if(p)return pdetail(p);pv=null}
- const ap=S.prod.filter(isAct),cost=ap.reduce((a,p)=>a+p.stock*ucost(p),0),sale=ap.reduce((a,p)=>a+p.stock*p.sr,0),cats=uniq([...PC,...S.prod.map(p=>p.cat)]);
+ const ap=S.prod.filter(isAct),cost=ap.reduce((a,p)=>a+p.stock*ucost(p),0),sale=ap.reduce((a,p)=>a+p.stock*p.sr,0),cats=uniq([...catParse().names,...S.prod.map(p=>p.cat)]);
  return `<div class="card"><h2>Inventory summary</h2><div class="row"><span>Active products</span><b>${ap.length}</b></div><div class="row"><span>Stock value (average cost)</span><b>${inr(cost)}</b></div><div class="row"><span>Stock value (sale rate)</span><b>${inr(sale)}</b></div><div class="row"><span>Out of stock</span><span class="pill R">${ap.filter(p=>stockSt(p)=='R').length}</span></div><div class="row"><span>Low stock</span><span class="pill Y">${ap.filter(p=>stockSt(p)=='Y').length}</span></div>${deadRow()}<div class="row"><span>Fast-moving items low / out</span><span class="pill R">${ap.filter(p=>p.fast&&stockSt(p)!='G').length}</span></div></div>
- <div class="card"><button class="p" style="margin-top:0" onclick="pf='new';pfTpl=null;pv=null;render();scrollTo(0,0)">+ Add product</button><button class="s" style="width:100%;margin-top:8px;padding:12px" onclick="bav=true;render();scrollTo(0,0)">Bulk add (ek saath kai items)</button><button class="s" style="width:100%;margin-top:8px;padding:12px" onclick="rv=true;render();scrollTo(0,0)">Stock reconciliation</button><button class="s" style="width:100%;margin-top:8px;padding:12px" onclick="pcv=true;render();scrollTo(0,0)">Price control</button>
+ <div class="card"><button class="p" style="margin-top:0" onclick="pf='new';pfTpl=null;pv=null;render();scrollTo(0,0)">+ Add product</button><button class="s" style="width:100%;margin-top:8px;padding:12px" onclick="bav=true;render();scrollTo(0,0)">Bulk add (ek saath kai items)</button><button class="s" style="width:100%;margin-top:8px;padding:12px" onclick="beOpen()">Bulk edit (category / rate / MRP badlo)</button><button class="s" style="width:100%;margin-top:8px;padding:12px" onclick="rv=true;render();scrollTo(0,0)">Stock reconciliation</button><button class="s" style="width:100%;margin-top:8px;padding:12px" onclick="pcv=true;render();scrollTo(0,0)">Price control</button>
  <label for="pq">Search (name, code, brand, supplier)</label><input id="pq" type="search" value="${esc(pq)}" oninput="pq=this.value;$('plist').innerHTML=plist()">
  <div class="g2"><div><label for="pc">Category</label><select class="f" id="pc" onchange="pc=this.value;$('plist').innerHTML=plist()"><option value="">All</option>${cats.map(c=>`<option ${c==pc?'selected':''}>${esc(c)}</option>`).join('')}</select></div><div><label for="ps">Show</label><select class="f" id="ps" onchange="ps=this.value;$('plist').innerHTML=plist()">${[['active','Active'],['low','Low / out'],['out','Out of stock'],['fast','Fast moving'],['dead','Dead stock'],['slow','Slow stock'],['inactive','Inactive'],['all','All']].map(o=>`<option value="${o[0]}" ${o[0]==ps?'selected':''}>${o[1]}</option>`).join('')}</select></div></div></div>
  <div class="card"><h2>Products</h2><div id="plist">${plist()}</div></div>`}
@@ -425,9 +483,10 @@ function pform(){const e=pf!='new'?S.prod.find(x=>x.id==pf):null,p=e||((pfTpl&&S
  const t=(id,l,v,ex='')=>`<div><label for="${id}">${l}</label><input id="${id}" value="${esc(v??'')}" ${ex}></div>`;
  const nm=(id,l,v)=>`<div><label for="${id}">${l}</label><input id="${id}" type="number" inputmode="decimal" min="0" value="${v??''}"></div>`;
  return `<div class="card"><button class="s" onclick="pf=null;render()">← Back</button><h2 style="margin-top:12px">${e?'Edit product · '+esc(e.id):'Add product'}</h2>
- ${dl('dc',[...PC,...S.prod.map(x=>x.cat)])}${dl('db',S.prod.map(x=>x.brand))}${dl('du',[...UN,...S.prod.map(x=>x.unit)])}${dl('ds',[...S.prod.map(x=>x.sup),...S.money.map(x=>x.vendor),...S.purch.map(u=>u.sup)])}
+ ${dl('dc',[...catParse().names,...S.prod.map(x=>x.cat)])}${dl('db',S.prod.map(x=>x.brand))}${dl('du',[...UN,...S.prod.map(x=>x.unit)])}${dl('ds',[...S.prod.map(x=>x.sup),...S.money.map(x=>x.vendor),...S.purch.map(u=>u.sup)])}
  ${t('f_name','Product name',p.name)}<div class="g2">${t('f_code','Code / SKU / barcode',p.code,'autocomplete=off placeholder="Khali = auto (jaise STA-001)"')}${catSel('f_cat','Category',p.cat,'catChg()')}${t('f_brand','Brand',p.brand,'list=db')}${t('f_unit','Unit',p.unit,'list=du')}</div>
  <div class="g2">${nm('f_pr','Purchase rate (₹)',p.pr)}${nm('f_mrp','MRP (₹)',p.mrp)}${nm('f_sr','Sale rate (₹)',p.sr)}${nm('f_min','Minimum stock',p.min)}</div>
+ ${qpBlock(p)}
  ${e?`<div class="muted" style="margin-top:10px">Opening stock: ${e.open} ${esc(e.unit)} (fixed). Use Adjust stock for changes.</div>`:nm('f_open','Opening stock',p.open)}
  ${t('f_sup','Supplier',p.sup,'list=ds')}
  <label><input type="checkbox" id="f_fast" style="width:auto" ${p.fast?'checked':''}> Fast moving item</label>
@@ -452,11 +511,12 @@ function saveBulk(){if(busy('saveBulk'+arguments[0]))return;const E=m=>{$('er').
  const now=Date.now();R.forEach(r=>{const p=normP({id:nextPid(),name:r.name,code:nextCode(cat),cat,brand,unit,pr:r.pr,mrp:r.sr,sr:r.sr,min,oc:r.pr,open:r.o,stock:r.o,bt,active:true,cd:now,ud:now});S.prod.push(p);slogAdd(p,'created',0,'Product created (bulk)');if(r.o>0)slogAdd(p,'opening',r.o,'Opening stock',bt?{batch:'OPEN',ex:bex||null,bn:'Opening'}:undefined);put('products/'+p.id,p)});
  bav=false;render();alert(R.length+' products add ho gaye.')}
 function saveProd(){if(busy('saveProd'+arguments[0]))return;const g=id=>$(id).value.trim(),E=m=>{$('er').textContent=m};
- const e=pf=='new'?null:S.prod.find(x=>x.id==pf),name=g('f_name'),code=g('f_code')||(pf=='new'?nextCode(g('f_cat')):''),v={name,code,cat:g('f_cat'),brand:g('f_brand'),unit:g('f_unit')||'Piece',pr:n($('f_pr').value),mrp:n($('f_mrp').value),sr:n($('f_sr').value),min:n($('f_min').value),sup:g('f_sup'),fast:$('f_fast').checked,bt:$('f_bt').checked};
+ const e=pf=='new'?null:S.prod.find(x=>x.id==pf),name=g('f_name'),code=g('f_code')||(pf=='new'?nextCode(g('f_cat')):''),v={name,code,cat:g('f_cat'),brand:g('f_brand'),unit:g('f_unit')||'Piece',pr:n($('f_pr').value),mrp:n($('f_mrp').value),sr:n($('f_sr').value),min:n($('f_min').value),sup:g('f_sup'),fast:$('f_fast').checked,bt:$('f_bt').checked,qp:readQp()};
  if(!name)return E('Enter a product name.');
  if(code&&S.prod.some(x=>x.code&&x.code.toLowerCase()==code.toLowerCase()&&x!==e))return E('This code is already used by another product.');
  if(['pr','mrp','sr','min'].some(k=>v[k]<0))return E('Values cannot be negative.');
  if(v.mrp>0&&v.sr>v.mrp)return E('Sale rate cannot be above MRP.');
+ if(QPERR)return E(QPERR);if(v.qp.some(x=>v.pr>0&&x.t/x.q<v.pr)&&!confirm('Kuch quantity rate purchase rate se kam hain. Phir bhi save karein?'))return;
  if(v.sr>0&&v.pr>0&&v.sr<v.pr&&!confirm('Sale rate is below purchase rate, so every sale loses money. Save anyway?'))return;
  const now=Date.now();
  if(!e){const o=n($('f_open').value);if(o<0)return E('Opening stock cannot be negative.');
@@ -466,6 +526,7 @@ function saveProd(){if(busy('saveProd'+arguments[0]))return;const g=id=>$(id).va
   slogAdd(p,'created',0,'Product created');if(o>0)slogAdd(p,'opening',o,'Opening stock',p.bt?{batch:'OPEN',ex:exD($('f_oexp').value)||null,bn:($('f_obn').value.trim()||'Opening')}:undefined);put('products/'+p.id,p);pf=null;pv=p.id}
  else{const L={name:'Name',code:'Code',cat:'Category',brand:'Brand',unit:'Unit',pr:'Purchase rate',mrp:'MRP',sr:'Sale rate',min:'Minimum stock',sup:'Supplier',fast:'Fast moving',bt:'Batch tracked'},ch=[],pcs={};
   Object.keys(L).forEach(k=>{if(e[k]!=v[k]){if(['sr','mrp','pr'].includes(k))pcs[k]=[e[k],v[k]];ch.push(L[k]+': '+(e[k]===''||e[k]==null?'–':e[k])+' → '+(v[k]===''?'–':v[k]));e[k]=v[k]}});
+  if(JSON.stringify(e.qp||[])!=JSON.stringify(v.qp||[])){ch.push('Quantity rates: '+((v.qp||[]).map(x=>x.q+' ka '+x.t).join(', ')||'hata diye'));e.qp=v.qp}
   if(ch.length){e.ud=now;slogAdd(e,'edit',0,ch.join('; '),Object.keys(pcs).length?{pc:pcs}:undefined);put('products/'+e.id,e)}
   pf=null;pv=e.id}
  save();render();scrollTo(0,0)}
@@ -527,7 +588,7 @@ function bsug(el){const row=el.closest('.brow'),g=row.querySelector('.sg'),q=el.
  if(!L.length&&!q.trim()){g.hidden=true;g.innerHTML='';return}
  const own=ADM||!DB;
  g.innerHTML=(q.trim()?'':'<div class="muted" style="padding:6px 12px">Sabse zyada bikne wale</div>')+L.map(p=>{const f=flagOf(p),fp=f=='E'?'<span class="pill R" style="margin-left:6px">Expire</span>':f=='R'?'<span class="pill R" style="margin-left:6px">Khatam</span>':f=='Y'?'<span class="pill Y" style="margin-left:6px">Kam'+(own&&typeof p.stock=='number'?' ('+f2(p.stock)+')':'')+'</span>':'';
-  return `<div class="sgi" style="padding:10px 12px;border-top:1px solid #8883;cursor:pointer" onpointerdown="bpick(event,'${p.id}')"><div><b>${bhl(p.name,T)}</b>${fp}</div><div class="muted">${[p.brand,p.code].filter(Boolean).map(esc).join(' · ')}${p.brand||p.code?' · ':''}${inr(p.sr||0)}${own&&f=='G'&&typeof p.stock=='number'?' · Stock '+f2(p.stock):''}</div></div>`}).join('')
+  return `<div class="sgi" style="padding:10px 12px;border-top:1px solid #8883;cursor:pointer" onpointerdown="bpick(event,'${p.id}')"><div><b>${bhl(p.name,T)}</b>${fp}</div><div class="muted">${[p.brand,p.code].filter(Boolean).map(esc).join(' · ')}${p.brand||p.code?' · ':''}${inr(p.sr||0)}${p.qp&&p.qp.length?' · pack rate':''}${own&&f=='G'&&typeof p.stock=='number'?' · Stock '+f2(p.stock):''}</div></div>`}).join('')
   +(q.trim()?`<div class="sgi" style="padding:10px 12px;border-top:1px solid #8883;cursor:pointer" onpointerdown="bcustom(event)">➕ “${esc(q.trim())}” ko custom item ki tarah jodo (rate khud likho)</div>`:'');
  g.hidden=false}
 function bfoc(ev){const el=ev.target;if(el.classList&&el.classList.contains('bi'))bsug(el);else bhideAll()}
@@ -538,14 +599,14 @@ function bpick(ev,id){ev.preventDefault();ev.stopPropagation();const row=ev.curr
  row.dataset.pid=p.id;row.querySelector('.bi').value=p.name;row.querySelector('.br').value=p.sr||'';const q=row.querySelector('.bq');if(!(n(q.value)>0))q.value=1;
  bchk(row);bhideAll();blive();bnext(row)}
 function bcustom(ev){ev.preventDefault();ev.stopPropagation();const row=ev.currentTarget.closest('.brow');delete row.dataset.pid;const h=row.querySelector('.bh');h.style.color='';h.textContent='Custom item (inventory se nahi judega)';bhideAll();blive();row.querySelector('.br').focus()}
-function bstep(b,d){const r=b.closest('.brow'),q=r.querySelector('.bq');q.value=Math.max(0,n(q.value)+d);bchk(r);blive()}
+function bstep(b,d){const r=b.closest('.brow'),q=r.querySelector('.bq');q.value=Math.max(0,n(q.value)+d);bprice(r);bchk(r);blive()}
 function brm(b){b.closest('.brow').remove();blive()}
 let BPAY='Cash';
 const fastChips=()=>{const m=soldMap(),L=S.prod.filter(p=>isAct(p)&&m[p.id]).sort((a,b)=>m[b.id]-m[a.id]).slice(0,8);return L.length?'<div class="muted" style="margin:6px 0 2px">Tez items (ek tap)</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">'+L.map(p=>`<button type="button" class="s" style="padding:8px 12px;margin:0" onclick="baddId('${p.id}')">${esc(p.name.length>22?p.name.slice(0,21)+'…':p.name)} · ${inr(p.sr||0)}</button>`).join('')+'</div>':''};
 function bpay(m){BPAY=m;$('bm').value=m;document.querySelectorAll('#bpay button').forEach(b=>{b.className=b.dataset.m==m?'p':'s'});blive()}
 function baddRow(p,nm,q,r,fr){const ex=p&&[...document.querySelectorAll('#lines .brow')].find(x=>x.dataset.pid==p.id);
- if(ex){const qq=ex.querySelector('.bq');qq.value=n(qq.value)+(q||1);bchk(ex)}
- else{$('lines').insertAdjacentHTML('beforeend',billRow(p,nm,q||1,r));const row=document.querySelector('#lines .brow:last-child');if(p)bchk(row);else{const h=row.querySelector('.bh');h.style.color='var(--r)';h.textContent='⚠ Ye stock se nahi judega. Stock kam karna ho to item search karke chuno.'}if(fr)row.querySelector('.br').focus()}
+ if(ex){const qq=ex.querySelector('.bq');qq.value=n(qq.value)+(q||1);bprice(ex);bchk(ex)}
+ else{$('lines').insertAdjacentHTML('beforeend',billRow(p,nm,q||1,r));const row=document.querySelector('#lines .brow:last-child');if(p){bprice(row);bchk(row)}else{const h=row.querySelector('.bh');h.style.color='var(--r)';h.textContent='⚠ Ye stock se nahi judega. Stock kam karna ho to item search karke chuno.'}if(fr)row.querySelector('.br').focus()}
  const sx=$('bs');if(sx&&!fr){sx.value='';sx.focus()}$('bsg').hidden=true;$('bsg').innerHTML='';blive()}
 function baddId(id){const p=S.prod.find(x=>x.id==id);if(p)baddRow(p,p.name,1,p.sr||'')}
 function bpickT(ev,id){ev.preventDefault();ev.stopPropagation();baddId(id)}
@@ -554,13 +615,13 @@ function bcustomT(ev){ev.preventDefault();ev.stopPropagation();const nm=$('bs').
 function bsTop(){const q=$('bs').value.trim(),g=$('bsg');if(!q){g.hidden=true;g.innerHTML='';return}
  const T=bnorm(q).split(' ').filter(Boolean),L=bsearch(q),own=ADM||!DB,num=/^\d+(\.\d+)?$/.test(q),st='padding:12px;border-top:1px solid #8883;cursor:pointer';
  g.innerHTML=(num?`<div style="${st};border-top:0" onpointerdown="bamt(event,${q})"><b>₹${esc(q)}</b> ka quick amount jodo <span class="muted">(stock kam nahi hoga)</span></div>`:'')+L.map(p=>{const f=flagOf(p),fp=f=='E'?'<span class="pill R" style="margin-left:6px">Expire</span>':f=='R'?'<span class="pill R" style="margin-left:6px">Khatam</span>':f=='Y'?'<span class="pill Y" style="margin-left:6px">Kam'+(own&&typeof p.stock=='number'?' ('+f2(p.stock)+')':'')+'</span>':'';
-  return `<div style="${st}" onpointerdown="bpickT(event,'${p.id}')"><div><b>${bhl(p.name,T)}</b>${fp}</div><div class="muted">${[p.brand,p.code].filter(Boolean).map(esc).join(' · ')}${p.brand||p.code?' · ':''}${inr(p.sr||0)}${own&&f=='G'&&typeof p.stock=='number'?' · Stock '+f2(p.stock):''}</div></div>`}).join('')
+  return `<div style="${st}" onpointerdown="bpickT(event,'${p.id}')"><div><b>${bhl(p.name,T)}</b>${fp}</div><div class="muted">${[p.brand,p.code].filter(Boolean).map(esc).join(' · ')}${p.brand||p.code?' · ':''}${inr(p.sr||0)}${p.qp&&p.qp.length?' · pack rate':''}${own&&f=='G'&&typeof p.stock=='number'?' · Stock '+f2(p.stock):''}</div></div>`}).join('')
   +(num?'':`<div style="${st}" onpointerdown="bcustomT(event)">➕ “${esc(q)}” ko custom item ki tarah jodo <span class="muted">(rate khud likho, stock kam nahi hoga)</span></div>`);g.hidden=false}
 const bfl=()=>{clearTimeout(FLT);FLT=setTimeout(syncFlags,6000)};
 function syncFlags(){if(!ADM||!DB||!LIVE)return;catMig();let once=false;try{once=!localStorage.getItem('shop_cat4')}catch(e){}
  const ch=[];S.prod.forEach(p=>{if(typeof p.stock!='number')return;const cur=(p.bt&&allExp(p))?'E':p.stock<=0?'R':p.stock<=p.min?'Y':'';if((p.fl||'')!==cur||once){p.fl=cur;ch.push(p)}});
  ch.slice(0,400).forEach(p=>put('products/'+p.id,p));if(once)try{localStorage.setItem('shop_cat4','1')}catch(e){}}
-function bin(ev){const el=ev.target;if(el.classList.contains('bi')){blink(el,ev.type=='change')}else if(el.classList.contains('bq')||el.classList.contains('br'))bchk(el.closest('.brow'));blive()}
+function bin(ev){const el=ev.target;if(el.classList.contains('bi')){blink(el,ev.type=='change')}else if(el.classList.contains('bq')){const r=el.closest('.brow');bprice(r);bchk(r)}else if(el.classList.contains('br')){const r=el.closest('.brow');r.dataset.man='1';bchk(r)}blive()}
 function voidBill(id){if(busy('voidBill'+arguments[0]))return;const b=S.bills.find(x=>x.id==id);if(!b||b.void||!confirm('Void bill '+b.no+'? Stock will be put back.'))return;
  b.void=Date.now();b.items.filter(i=>i.pid).forEach(i=>{const p=S.prod.find(x=>x.id==i.pid);if(p){slogAdd(p,'sale',i.q,'Bill '+b.no+' voided',{bill:b.id});if(i.rt&&i.rs=='kharab')slogAdd(p,'sale',-i.q,'Kharab maal entry wapas '+b.no,{bill:b.id,dmg:1})}});
  const au={at:Date.now(),who:'OWNER',what:'Bill voided '+b.no};S.audit=S.audit||[];S.audit.push(au);patch(ph('bills',b),{void:b.void},b);put('audit/A'+au.at,au);render()}
@@ -888,7 +949,7 @@ function meV(){const me=myEmp();
  <div class="card"><h2>This month</h2>${D.map(x=>`<div class="row"><span>${x.d.slice(8)} ${WD[x.wd].slice(0,3)}</span><span><span class="muted">${hm(x.a&&x.a.in)} – ${hm(x.a&&x.a.out)}</span> <span class="pill ${pc[x.st]||'Y'}">${x.st}</span></span></div>`).join('')||'<div class="muted">No days yet.</div>'}</div>`}
 function bchk(row){if(row.dataset.rt)return;const p=S.prod.find(x=>x.id==row.dataset.pid),h=row.querySelector('.bh');if(!p)return;const q=n(row.querySelector('.bq').value),rt=n(row.querySelector('.br').value);let bad=false,s;
  if(DB&&!ADM){s=p.fl=='E'?'⚠ Is item ka maal expire ho chuka hai. Mat becho':p.fl=='R'?'⚠ Stock khatam dikh raha hai':p.fl=='Y'?'Stock kam hai':'Linked to inventory';bad=p.fl=='R'||p.fl=='E'}else{s=(flagOf(p)=='E'?'⚠ Sab maal expire ho chuka hai. ':'')+'In stock: '+p.stock+' '+p.unit+(q>p.stock?' — short by '+f2(q-p.stock):'');bad=q>p.stock}
- if(p.sr&&rt&&Math.abs(rt-p.sr)>0.009){s+=' · List price ₹'+p.sr+', this change will be reported';bad=true}
+ const ef=(p.qp&&p.qp.length&&q>0)?priceFor(p,q).total/q:p.sr,pn=packNote(p,q);if(pn)s+=' · '+pn;if(ef&&rt&&Math.abs(rt-ef)>0.009){s+=' · List price ₹'+rd2(ef)+', this change will be reported';bad=true}
  h.textContent=s;h.style.color=bad?'var(--r)':''}
 // ---- safety: duplicate guard, backup/restore, activity log ----
 const LK={},RAW={};let RPLAN=null,av=false,afr='today',afw='',afc='';
@@ -1267,7 +1328,7 @@ function dash(){const t=today(),c=S.closings[t],acts=[];let h='';
  <div class="row"><span>Sales vs payments difference</span><span class="pill ${r.pst}">${inr(r.pd)}</span></div></div>
  <div class="card"><h2>Xerox</h2><div class="row"><span>Copies</span><b>${r.copies}</b></div><div class="row"><span>Expected</span><b>${inr(r.exp)}</b></div><div class="row"><span>Reported</span><b>${inr(c.xa)}</b></div>
  <div class="row"><span>Difference</span><span class="pill ${r.xst}">${inr(r.xd)} ${r.xst=='G'?'Match':'Mismatch'}</span></div></div>`;
- h+=actCard();h+=drawCard();h+=udCard();h+=fbCard();h+=attFlagsCard();h+=retCard();h+=moneyCard(c?r.total:0);
+ h+=actCard();h+=drawCard();h+=udCard();h+=fbCard();h+=attFlagsCard();h+=retCard();h+=reorderCard();h+=moneyCard(c?r.total:0);
  const cnt={R:0,Y:0,G:0};S.prod.filter(p=>p.active!==false).forEach(p=>cnt[stockSt(p)]++);
  h+=`<div class="card"><h2>Stock</h2><div class="row"><span>Out of stock</span><span class="pill R">${cnt.R}</span></div><div class="row"><span>Low stock</span><span class="pill Y">${cnt.Y}</span></div><div class="row"><span>Normal</span><span class="pill G">${cnt.G}</span></div></div>`;
  const days=Object.keys(S.closings).sort().slice(-7);
@@ -1299,7 +1360,7 @@ function submitClose(){if(busy('submitClose'+arguments[0]))return;const c=readC(
 function dem(){const a30=demandAgg(30),a7=demandAgg(7);
  let h=niCard()+srForm()+`<div class="card"><h2>Log customer demand</h2><label for="di">Item requested (pick a product or type any item)</label><input id="di" list="bl" autocomplete="off"><datalist id="bl">${S.prod.filter(isAct).map(p=>`<option value="${esc(p.name)}">${esc(p.code||'')}</option>`).join('')}</datalist><div class="g2"><div><label for="dr">Customers asked</label><input id="dr" type="number" min="1" value="1"></div><div><label for="dq">Approx quantity</label><input id="dq" type="number" min="0"></div></div><div class="err" id="er"></div><button class="p" onclick="addDem()">Save request</button></div>`;
  h+=`<div class="card"><h2>Requests, last 30 days</h2>`+(a30.length?a30.map(d=>{const s=d.req>=S.set.dem2?'R':d.req>=S.set.dem1?'Y':'G';const w=a7.find(x=>x.item.toLowerCase()==d.item.toLowerCase());return `<div class="row"><span>${esc(d.item)}<br><span class="muted">7 days: ${w?w.req:0}</span></span><span class="pill ${s}">${d.req}${s=='R'?' High demand':s=='Y'?' Consider stocking':''}</span></div>`}).join(''):'<div class="muted">No requests logged yet.</div>')+'</div>';return h}
-const APPV='v27';
+const APPV='v28';
 let SRMSG='';
 const srLines=d=>d.ni==2?(d.lines||[]):[{k:'new',name:d.item,brand:'',mrp:d.sr||0,q:1,cat:d.cat||'',unit:d.unit||'Piece'}];
 const pendN=()=>S.demand.filter(d=>d.ni>=1&&!d.st).length;
